@@ -26,7 +26,7 @@ try {
   await page.selectOption("[aria-label=Metric]", "2");
   await page.click('[aria-label="Bar chart"]');
   await page.getByText("3Y", { exact: true }).click();
-  await page.selectOption('[aria-label="Fiscal year"]', "1");
+  await page.selectOption('[aria-label="Fiscal year"]', "2022");
   await page.getByText("Valuation", { exact: true }).click();
   await page.getByText("FCFF DCF", { exact: true }).click();
   for (const k of [

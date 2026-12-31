@@ -6,6 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from models import run
+from statements import screen, statements
+from urllib.parse import parse_qs, urlsplit
 from decimal import Decimal as D, InvalidOperation
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -61,6 +63,23 @@ def compute(payload, with_grid=True):
 
 
 class handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        params = parse_qs(urlsplit(self.path).query)
+        try:
+            body = statements(params.get("symbol", [""])[0])
+            code = 200
+        except (ValueError, KeyError, TypeError, OSError, IndexError):
+            code = 502
+            body = {"error": "Financial statements unavailable for this listing."}
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header(
+            "Vercel-CDN-Cache-Control",
+            "public, s-maxage=21600" if code == 200 else "no-store",
+        )
+        self.end_headers()
+        self.wfile.write(json.dumps(body, allow_nan=False).encode())
+
     def do_POST(self):
         try:
             n = int(self.headers.get("Content-Length", "0"))
@@ -69,7 +88,13 @@ class handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(n))
             if not isinstance(payload, dict):
                 raise ValueError("Expected a JSON object.")
-            result = run(payload) if "mode" in payload else compute(payload)
+            result = (
+                screen(payload)
+                if payload.get("mode") == "screen"
+                else run(payload)
+                if "mode" in payload
+                else compute(payload)
+            )
             code = 200
         except (
             InvalidOperation,
@@ -94,4 +119,6 @@ class handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("127.0.0.1", 8765), handler).serve_forever()
+    from http.server import ThreadingHTTPServer
+
+    ThreadingHTTPServer(("127.0.0.1", 8765), handler).serve_forever()

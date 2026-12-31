@@ -1,8 +1,8 @@
 "use client";
 import React, { useContext, createContext, useState } from "react";
 import { Download, Printer, ArrowRight } from "lucide-react";
-import companies from "./companies.json";
-import screening from "./screen.json";
+import { useUniverse, Firm } from "./universe";
+
 import { ImportQuote } from "./market";
 import Valuation from "./valuation";
 
@@ -51,7 +51,7 @@ type Mode = keyof typeof modes;
 type Entry = { mode: Mode; inputs: Inputs; result: Output; time: string };
 type Book = Record<string, Entry>;
 const Workspace = createContext<{
-  company: (typeof companies)[number];
+  company: Firm;
   select: (id: string) => void;
   book: Book;
   save: (m: Mode, d: Inputs, r: unknown) => void;
@@ -69,11 +69,17 @@ export function Provider({
   children: React.ReactNode;
   go: (n: number) => void;
 }) {
-  const [id, select] = useState("ABNB"),
-    [data, set] = useState<Record<string, Book>>({}),
+  const { firms: companies, slot, choose } = useUniverse();
+  const [data, set] = useState<Record<string, Book>>({}),
     [linked, link] = useState(""),
     [view, switchMode] = useState<Mode>("monte");
-  const company = companies.find((c) => c.symbol === id)!;
+  const company = companies[slot];
+  const id =
+    company.symbol +
+    "|" +
+    company.currency +
+    "|" +
+    company.history.at(-1)?.date;
   function save(mode: Mode, inputs: Inputs, result: unknown) {
     const key =
       mode === "forecast"
@@ -99,7 +105,7 @@ export function Provider({
       value={{
         company,
         select: (id) => {
-          select(id);
+          choose(companies.findIndex((f) => f.symbol === id));
           link("");
         },
         linked,
@@ -131,7 +137,7 @@ const pct = (v: number | null) =>
 const common = {
   sales: "Starting revenue",
   shares: "Diluted shares (m)",
-  market: "Share price ($)",
+  market: "Share price (report currency)",
   cash: "Excess cash & investments",
   debt: "Debt & other claims",
   tax: "Tax (%)",
@@ -181,7 +187,7 @@ const historical = {
   sga: "SG&A",
 };
 const extra = {
-  opening: "FY2023 total assets",
+  opening: "Assets two years earlier",
   issued: "Common issuance proceeds",
   retained: "Retained earnings",
   ebit: "EBIT",
@@ -207,7 +213,7 @@ const labels: Inputs = {
 function label(k: string, m: Mode) {
   if (k.startsWith("now_") || k.startsWith("prev_"))
     return (
-      (k.startsWith("now_") ? "FY25 " : "FY24 ") +
+      (k.startsWith("now_") ? "Current FY " : "Prior FY ") +
       (historical as Inputs)[k.split("_")[1]]
     );
   if (m === "forecast" && k in opening) return (opening as Inputs)[k];
@@ -257,7 +263,9 @@ function Fields({
 }
 function Analysis({ entry }: { entry: Entry }) {
   const { mode: m, result: r, inputs: d } = entry;
-  const { go, switchMode, link } = useContext(Workspace);
+  const { go, switchMode, link, company } = useContext(Workspace);
+  const currency = company.currency;
+  const year = company.history.at(-1)!.year;
   if (m === "documents")
     return (
       <section>
@@ -298,7 +306,9 @@ function Analysis({ entry }: { entry: Entry }) {
   if (m === "forecast")
     return (
       <section>
-        <h2>{d.case} · FY2026–30 forecast</h2>
+        <h2>
+          {d.case} · FY{year + 1}–{year + 5} forecast
+        </h2>
         <p>
           {r.shortfall
             ? "Funding gap detected. Review negative cash balances and specify financing."
@@ -308,9 +318,9 @@ function Analysis({ entry }: { entry: Entry }) {
           <table>
             <thead>
               <tr>
-                <th>USD m</th>
+                <th>{currency} m</th>
                 {r.rows.map((_, i) => (
-                  <th key={i}>FY{2026 + i}</th>
+                  <th key={i}>FY{year + 1 + i}</th>
                 ))}
               </tr>
             </thead>
@@ -356,7 +366,7 @@ function Analysis({ entry }: { entry: Entry }) {
   if (m === "forensic")
     return (
       <section>
-        <h2>Accounting diagnostics · FY2025</h2>
+        <h2>Accounting diagnostics · FY{year}</h2>
         <div className="statistics">
           <div>
             Piotroski F<strong>{r.f} / 9</strong>
@@ -399,10 +409,13 @@ function Analysis({ entry }: { entry: Entry }) {
   if (m === "dcf")
     return (
       <section>
-        <h2>DCF value · ${num(r.price)} per share</h2>
+        <h2>
+          DCF value · {currency} {num(r.price)} per share
+        </h2>
         <p>
-          Enterprise value ${num(r.enterprise)}M · Equity ${num(r.equity)}M ·
-          Discounted terminal value ${num(r.terminal)}M · Terminal share{" "}
+          Enterprise value {currency} {num(r.enterprise)}M · Equity {currency}{" "}
+          {num(r.equity)}M · Discounted terminal value {currency}{" "}
+          {num(r.terminal)}M · Terminal share{" "}
           {r.weight === null ? "N/A" : pct(r.weight)}
         </p>
         <div className="scroll">
@@ -435,14 +448,14 @@ function Analysis({ entry }: { entry: Entry }) {
   return (
     <section>
       <h2>
-        {modes[m]} · ${num(r.base)} base value per share
+        {modes[m]} · {currency} {num(r.base)} base value per share
       </h2>
       {m === "monte" && (
         <>
           <p>
             In {pct(r.probability)} of trials, modeled value exceeded the
-            entered share price of ${d.market}. This is conditional on the input
-            distributions.
+            entered share price of {currency} {d.market}. This is conditional on
+            the input distributions.
           </p>
           <div className="hist">
             {r.bins.map((n, i) => (
@@ -457,7 +470,9 @@ function Analysis({ entry }: { entry: Entry }) {
             )}
           </div>
           <div className="between">
-            <small>${num(r.low)}</small>
+            <small>
+              {currency} {num(r.low)}
+            </small>
             <small>
               {r.marker === null
                 ? "Single outcome"
@@ -465,13 +480,17 @@ function Analysis({ entry }: { entry: Entry }) {
                   ? "Price outside range"
                   : "Orange line · share price"}
             </small>
-            <small>${num(r.high)}</small>
+            <small>
+              {currency} {num(r.high)}
+            </small>
           </div>
           <div className="statistics">
             {Object.entries(r.percentiles).map(([k, v]) => (
               <div key={k}>
                 {k}
-                <strong>${num(v)}</strong>
+                <strong>
+                  {currency} {num(v)}
+                </strong>
               </div>
             ))}
           </div>
@@ -489,7 +508,7 @@ function Analysis({ entry }: { entry: Entry }) {
         Margin must be positive and at most 100%.
       </p>
       <details>
-        <summary>Annual base FCFF · USD millions</summary>
+        <summary>Annual base FCFF · {currency} millions</summary>
         <p>{r.cashflows.map(num).join(" / ")}</p>
       </details>
     </section>
@@ -503,8 +522,49 @@ function Engine({ mode }: { mode: Mode }) {
     [busy, wait] = useState(false),
     [dirty, change] = useState(false);
   const [docKey, show] = useState("");
-  const last = company.history[4],
-    prev = company.history[3];
+  const last = company.history.at(-1)!,
+    prior = company.history.at(-2),
+    prev = prior?.year === last.year - 1 ? prior : undefined;
+  const currency = company.currency;
+  const fieldMap: Inputs = {
+    cost: "CostOfRevenue",
+    cfo: "OperatingCashFlow",
+    assets: "TotalAssets",
+    ca: "CurrentAssets",
+    cl: "CurrentLiabilities",
+    ltd: "LongTermDebt",
+    ar: "AccountsReceivable",
+    ppe: "NetPPE",
+    sga: "SellingGeneralAndAdministration",
+  };
+  const autofill: Inputs = {};
+  for (const [prefix, row] of [
+    ["now_", last],
+    ["prev_", prev],
+  ] as const) {
+    if (!row) continue;
+    for (const [k, field] of Object.entries(fieldMap))
+      if (row.fields[field] != null)
+        autofill[prefix + k] = String(row.fields[field]);
+  }
+  const two = company.history.at(-3);
+  if (two?.year === last.year - 2 && two.fields.TotalAssets != null)
+    autofill.opening = String(two.fields.TotalAssets);
+  for (const [k, field] of Object.entries({
+    retained: "RetainedEarnings",
+    liabilities: "TotalLiabilitiesNetMinorityInterest",
+    ebit: "EBIT",
+    ppe: "NetPPE",
+    equity: "StockholdersEquity",
+    debt: "TotalDebt",
+    cash: "CashAndCashEquivalents",
+  })) {
+    if (
+      last.fields[field] != null &&
+      (mode === "forecast" || mode === "forensic")
+    )
+      autofill[k] = String(last.fields[field]);
+  }
   const forecasts = Object.values(book).filter((e) => e.mode === "forecast");
 
   const active = forecasts.find((e) => e.inputs.case === linked);
@@ -517,9 +577,10 @@ function Engine({ mode }: { mode: Mode }) {
           : mode
     ];
   const defaults: Inputs = {
-    sales: String(last.values[0]),
-    now_sales: String(last.values[0]),
-    prev_sales: String(prev.values[0]),
+    sales: String(last.values[0] ?? ""),
+    now_sales: String(last.values[0] ?? ""),
+    prev_sales: String(prev?.values[0] ?? ""),
+    ...autofill,
     ...((mode === "reverse"
       ? book.monte
       : mode === "monte"
@@ -617,6 +678,7 @@ function Engine({ mode }: { mode: Mode }) {
           </section>
         )}
         <Valuation
+          currency={currency}
           key={linked}
           flows={active?.result.rows.map((row) => row.FCFF)}
           record={(d, r) => save(mode, { ...d, case: linked || "Manual" }, r)}
@@ -652,7 +714,7 @@ function Engine({ mode }: { mode: Mode }) {
             {(mode === "monte" || mode === "reverse") && (
               <>
                 <p>
-                  Ten-year model · Revenue defaults to FY2025 filing data.
+                  Ten-year model · Revenue defaults to the latest annual record.
                   Shared assumptions carry over from the other ten-year model
                   when available. Enter contemporaneous inputs on a consistent
                   share basis. Rates are percentages.
@@ -720,7 +782,7 @@ function Engine({ mode }: { mode: Mode }) {
                   </select>
                 </label>
                 <div key={scenario}>
-                  <h3>Opening net balance sheet · FY2025</h3>
+                  <h3>Opening net balance sheet · {last.date}</h3>
                   <p>
                     Use operating current assets less operating current
                     liabilities as NWC. Exclude cash and debt from NWC. Other
@@ -748,7 +810,7 @@ function Engine({ mode }: { mode: Mode }) {
                       <tbody>
                         {[1, 2, 3, 4, 5].map((i) => (
                           <tr key={i}>
-                            <td>{2025 + i}</td>
+                            <td>{last.year + i}</td>
                             {["units", "price", "margin", "borrow"].map((k) => (
                               <td key={k}>
                                 <input
@@ -772,9 +834,10 @@ function Engine({ mode }: { mode: Mode }) {
             {mode === "forensic" && (
               <>
                 <p>
-                  Use consolidated annual statements in USD millions. Expenses
-                  and issuance are positive. Record a zero only when supported.
-                  Banks and other financial institutions are excluded.
+                  Use consolidated annual statements in {currency} millions.
+                  Expenses and issuance are positive. Record a zero only when
+                  supported. Banks and other financial institutions are
+                  excluded.
                 </p>
                 <select
                   aria-label="Sector"
@@ -793,8 +856,8 @@ function Engine({ mode }: { mode: Mode }) {
                     <thead>
                       <tr>
                         <th>Line item</th>
-                        <th>FY2024</th>
-                        <th>FY2025</th>
+                        <th>FY{last.year - 1}</th>
+                        <th>FY{last.year}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -822,14 +885,14 @@ function Engine({ mode }: { mode: Mode }) {
                   items={
                     sector === "services"
                       ? extra
-                      : { ...extra, marketCap: "FY2025 market cap" }
+                      : { ...extra, marketCap: "Current FY market cap" }
                   }
                   values={defaults}
                 />
                 <p>
-                  Additional inputs use FY2025 unless marked otherwise. ROA and
-                  turnover use opening assets, leverage uses average assets.
-                  Beneish uses continuing income less operating cash and
+                  Additional inputs use FY{last.year} unless marked otherwise.
+                  ROA and turnover use opening assets, leverage uses average
+                  assets. Beneish uses continuing income less operating cash and
                   separates noncurrent securities from PP&E.
                 </p>
               </>
@@ -864,7 +927,7 @@ function Engine({ mode }: { mode: Mode }) {
                     <input
                       required
                       name="period"
-                      placeholder="FY2025 or Q3 FY2025"
+                      placeholder="Fiscal year or quarter"
                     />
                   </label>
                 </div>
@@ -925,8 +988,10 @@ function Engine({ mode }: { mode: Mode }) {
 function Report() {
   const { company: c, book, clear } = useContext(Workspace);
   const entries = Object.values(book);
-  const latest = c.history[4];
-  const anomaly = screening.find((row) => row.ticker === c.symbol)!;
+  const { firms: companies, screen } = useUniverse();
+  const latest = c.history.at(-1)!;
+  const currency = c.currency;
+  const anomaly = screen?.find((row) => row.ticker === c.symbol);
   const peer = companies.find((v) => v.symbol !== c.symbol)!;
   const warnings = entries.filter(
     (e) =>
@@ -1024,18 +1089,20 @@ function Report() {
             {missing.length ? "Interim research report" : "Research report"}
           </h2>
           <p>
-            FY2025 revenue was ${num(latest.values[0])}M, with an operating
-            margin of {pct(latest.values[3])} and net margin of{" "}
-            {pct(latest.values[4])}.{" "}
+            {latest.date} · Revenue {currency} {num(latest.values[0])}M ·
+            Operating margin {num(latest.values[3])}% · Net margin{" "}
+            {num(latest.values[4])}%.{" "}
             {book.dcf
-              ? "The five-year scenario implies $" +
+              ? "The five-year scenario implies " +
+                currency +
+                " " +
                 num(book.dcf.result.price) +
                 " per diluted share."
               : "No five-year intrinsic value has been confirmed."}
           </p>
         </section>
         <section>
-          <h2>Historical record · USD millions</h2>
+          <h2>Historical record · {currency} millions</h2>
           <div className="scroll">
             <table>
               <thead>
@@ -1050,7 +1117,7 @@ function Report() {
                 {c.history.map((r) => (
                   <tr key={r.year}>
                     <td>
-                      <a href={r.source}>FY{r.year} ↗</a>
+                      <a href={r.source}>{r.date} ↗</a>
                     </td>
                     {r.values.slice(0, 3).map((v, j) => (
                       <td key={j}>{num(v)}</td>
@@ -1061,37 +1128,34 @@ function Report() {
             </table>
           </div>
           <p>
-            Consolidated US GAAP · FY2023 and FY2025 Forms 10-K, Statements of
-            Operations.
+            Annual source links above. Revenue uses operating revenue where
+            total revenue is unavailable. Verify consolidation and local
+            accounting policies.
           </p>
         </section>
         <section>
           <h2>Peer benchmark and earnings quality</h2>
-          <p>
-            {c.symbol} reported a {pct(latest.values[3])} operating margin in
-            FY2025, compared with {pct(peer.history[4].values[3])} at{" "}
-            <a href={peer.history[4].source}>{peer.name} ↗</a>. Product mix and
-            revenue recognition may affect comparability.
-          </p>
-          <p>
-            The largest outlier in this company’s five observations was{" "}
-            <a href={anomaly.source}>FY{anomaly.year} ↗</a>. Net income less
-            operating income represented {pct(anomaly.gap)} of sales. The
-            Isolation Forest ranking uses ten observations pooled across both
-            issuers and warrants a review of nonoperating items.
-          </p>
-          {c.symbol === "ABNB" && (
+          {peer.history.length > 0 && (
             <p>
-              Review the deferred tax valuation allowance release in{" "}
-              <a href={c.history[0].source}>
-                Airbnb’s FY2023 Form 10-K, Note 14 ↗
+              {peer.name} ·{" "}
+              <a href={peer.history.at(-1)!.source}>
+                {peer.history.at(-1)!.date} ↗
               </a>{" "}
-              before assuming that year’s tax benefit recurs.
+              · Operating margin {num(peer.history.at(-1)!.values[3])}%. Periods
+              and business mix may differ.
+            </p>
+          )}
+          {anomaly && (
+            <p>
+              The highest model score for {c.symbol} was in{" "}
+              <a href={anomaly.source}>FY{anomaly.year} ↗</a>. The net less
+              operating income gap was {pct(anomaly.gap)} of revenue. Review
+              nonoperating items before extrapolating.
             </p>
           )}
           {warnings.length > 0 && (
             <p role="alert">
-              Starting revenue differs from FY2025 filings for{" "}
+              Starting revenue differs from the latest annual record for{" "}
               {warnings.map((e) => modes[e.mode]).join(", ")}. Treat these runs
               as hypothetical.
             </p>
@@ -1154,6 +1218,7 @@ function Report() {
   );
 }
 export default function Lab({ page }: { page: number }) {
+  const { firms: companies, busy } = useUniverse();
   const { company, select, view, switchMode, go } = useContext(Workspace);
   const mode =
     page === 2
@@ -1196,8 +1261,32 @@ export default function Lab({ page }: { page: number }) {
           ))}
         </div>
       )}
+      {page !== 10 && (
+        <p>
+          Amounts in {company.currency || "unavailable currency"} millions
+          except per share · {company.history.at(-1)?.date}. Confirm all
+          imported fields. Revenue uses operating revenue when total revenue is
+          unavailable.
+        </p>
+      )}
       <div key={company.symbol + page}>
-        {page === 11 ? <Report /> : <Engine key={mode} mode={mode} />}
+        {busy ? (
+          <p>Loading statements…</p>
+        ) : !company.history.length && page !== 10 ? (
+          <section>
+            No annual data available for {company.symbol}. Choose another
+            listing or retry the feed.
+          </section>
+        ) : page === 11 ? (
+          <Report />
+        ) : page !== 10 && company.sector === "Financial Services" ? (
+          <section>
+            Financial institutions require sector-specific models. Review this
+            listing in Financials or Documents.
+          </section>
+        ) : (
+          <Engine key={mode} mode={mode} />
+        )}
       </div>
     </>
   );

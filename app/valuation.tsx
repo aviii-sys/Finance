@@ -11,15 +11,18 @@ type Result = {
   weight: number | null;
 };
 export default function Valuation({
+  currency,
   flows,
   record,
 }: {
+  currency: string;
   flows?: number[];
   record: (d: Record<string, string>, r: Result) => void;
 }) {
   const [result, set] = useState<Result | null>(null),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const unit = currency === "USD" ? "$" : currency + " ";
   const display = (v: number) =>
     v.toLocaleString("en-US", {
       minimumFractionDigits: 2,
@@ -31,8 +34,8 @@ export default function Valuation({
         <h2>Discounted cash flow</h2>
         <p>
           Independent scenario calculator for nonfinancial companies. Enter your
-          own forecasts in USD millions. Values are hypothetical and do not
-          change the reported financials.
+          own forecasts in {currency} millions. Values are hypothetical and do
+          not change the reported financials.
         </p>
         <form
           onChange={(e) => {
@@ -128,14 +131,26 @@ export default function Valuation({
       </section>
       {result && (
         <section aria-live="polite">
-          <h2>Scenario value per share · ${display(result.price)}</h2>
+          <h2>
+            Scenario value per share · {unit}
+            {display(result.price)}
+          </h2>
           <p>
-            Discounted annual FCFF (USD m) ·{" "}
+            Discounted annual FCFF ({currency} m) ·{" "}
             {result.discounted.map(display).join(" / ")}
           </p>
-          <p>Discounted terminal value · ${display(result.terminal)}M</p>
-          <p>Enterprise value · ${display(result.enterprise)}M</p>
-          <p>Equity value · ${display(result.equity)}M</p>
+          <p>
+            Discounted terminal value · {unit}
+            {display(result.terminal)}M
+          </p>
+          <p>
+            Enterprise value · {unit}
+            {display(result.enterprise)}M
+          </p>
+          <p>
+            Equity value · {unit}
+            {display(result.equity)}M
+          </p>
           {result.weight !== null && (
             <p>
               Terminal value represents {display(result.weight)}% of enterprise
@@ -173,7 +188,7 @@ export default function Valuation({
                                   : "#f9f5ee",
                         }}
                       >
-                        {v === null ? "—" : "$" + display(v)}
+                        {v === null ? "—" : unit + display(v)}
                       </td>
                     ))}
                   </tr>

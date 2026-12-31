@@ -1,6 +1,5 @@
-const symbols = ["ABNB", "BKNG"];
 const cnbc =
-  "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=ABNB%7CBKNG&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json";
+  "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols={symbols}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json";
 async function read(url: string) {
   const response = await fetch(url, {
     cache: "no-store",
@@ -20,10 +19,10 @@ function valid(
   time: number,
   change: number,
   source: string,
+  zone = "America/New_York",
 ) {
   if (
-    !symbols.includes(symbol) ||
-    currency !== "USD" ||
+    !currency ||
     !(price > 0 && Number.isFinite(price)) ||
     !Number.isFinite(time) ||
     time > Date.now() + 60000 ||
@@ -32,6 +31,8 @@ function valid(
     return null;
   return {
     symbol,
+    currency,
+    zone,
     price,
     time,
     change: Number.isFinite(change) ? change : null,
@@ -41,7 +42,7 @@ function valid(
 async function yahoo(symbol: string) {
   const j = await read(
     "https://query1.finance.yahoo.com/v8/finance/chart/" +
-      symbol +
+      encodeURIComponent(symbol) +
       "?range=5d&interval=1d",
   );
   const m = j.chart.result[0].meta;
@@ -53,20 +54,24 @@ async function yahoo(symbol: string) {
     m.regularMarketTime * 1000,
     m.regularMarketChangePercent,
     "Yahoo Finance",
+    m.exchangeTimezoneName || "UTC",
   );
 }
-async function quotes() {
+async function quotes(symbols: string[]) {
   const main = await Promise.all(
     symbols.map((s) => yahoo(s).catch(() => null)),
   );
   if (main.every((q) => q && Date.now() - q.time < 300000)) return main;
   try {
-    const feed = await read(cnbc);
+    const us = symbols.filter((s) => /^[A-Z]{1,5}$/.test(s));
+    if (!us.length) return main;
+    const feed = await read(cnbc.replace("{symbols}", us.join("%7C")));
     const items = feed.FormattedQuoteResult.FormattedQuote;
     return symbols.map((symbol, i) => {
       const row = items.find((x: { symbol: string }) => x.symbol === symbol);
       const backup =
         row &&
+        row.currencyCode === "USD" &&
         valid(
           symbol,
           row.currencyCode,
@@ -81,8 +86,16 @@ async function quotes() {
     return main;
   }
 }
-export async function GET() {
-  const results = (await quotes()).filter(Boolean);
+export async function GET(req: Request) {
+  const symbols = (
+    new URL(req.url).searchParams.get("symbols") ?? "ABNB,BKNG"
+  ).split(",");
+  if (
+    symbols.length > 2 ||
+    symbols.some((s) => !/^[A-Z0-9][A-Z0-9.&_-]{0,29}$/.test(s))
+  )
+    return Response.json({ quotes: [] }, { status: 400 });
+  const results = (await quotes(symbols)).filter(Boolean);
   return Response.json(
     { quotes: results },
     {

@@ -23,7 +23,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { MarketProvider, QuoteBar } from "./market";
-import firms from "./companies.json";
+import { Universe, useUniverse, StockPicker, Period } from "./universe";
 import Review from "./review";
 import { BrainCircuit } from "lucide-react";
 import Quant from "./quant";
@@ -78,8 +78,8 @@ const steps = [
   "Report & viva defense",
 ];
 const detail = [
-  "Use consolidated US GAAP statements, USD millions and December fiscal years. Cite each historical figure and separate assumptions.",
-  "Compare Airbnb and Booking Holdings in online travel. Reconcile differences in the definition of bookings before comparing unit economics.",
+  "Verify consolidation, reporting standards, currencies and fiscal year ends. Cite each historical figure and separate assumptions.",
+  "Confirm that the selected businesses are comparable. Reconcile differences in revenue recognition and business mix.",
   "Collect annual filings and investor presentations. Map revenue drivers, customer acquisition costs and platform competition. Record evidence for and against each moat claim.",
   "Reconcile the statements, opening balances and latest quarter. Review tax effects, one-offs, working capital and operating cash conversion.",
   "Review audit opinions, customer funds, debt maturities, related parties and equity compensation. Document each flag with a filing reference.",
@@ -89,35 +89,72 @@ const detail = [
   "Review source coverage, reconcile the final model and prepare the report, exhibits and defense questions.",
 ];
 const nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-function fmt(v: number, m: number) {
-  return m > 2
-    ? v.toFixed(2) + "%"
-    : (v < 0 ? "−" : "") + "$" + nf.format(Math.abs(v)) + "M";
-}
-function Logo({ i }: { i: number }) {
-  return i ? (
-    <span className="booking">
-      B<span>.</span>
-    </span>
-  ) : (
-    <svg className="air" viewBox="0 0 40 40" aria-label="Airbnb">
-      <path
-        d="M20 28C17 25 11 19 16 15Q20 12 24 15C29 19 23 25 20 28C16 32 11 38 6 35C1 32 4 26 6 22L14 6Q20 -2 26 6L34 22C36 26 39 32 34 35C29 38 24 32 20 28Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.6"
-      />
-    </svg>
-  );
+function fmt(v: number | null | undefined, m: number) {
+  return v == null ? "—" : m > 2 ? v.toFixed(2) + "%" : nf.format(v) + "M";
 }
 function Legend({ i }: { i: number }) {
+  const { firms } = useUniverse();
   return (
     <span className="legend">
       <i style={{ background: colors[i] }} />
-      {firms[i].name}
+      {firms[i].symbol}
     </span>
   );
 }
+const basis = (r: Period) =>
+  r.fields.TotalRevenue != null
+    ? "Total revenue"
+    : r.fields.OperatingRevenue != null
+      ? "Operating revenue"
+      : "Revenue unavailable";
+const groups = [
+  [
+    "Income statement",
+    "TotalRevenue",
+    "OperatingRevenue",
+    "CostOfRevenue",
+    "GrossProfit",
+    "SellingGeneralAndAdministration",
+    "OperatingExpense",
+    "OperatingIncome",
+    "EBIT",
+    "EBITDA",
+    "InterestExpense",
+    "PretaxIncome",
+    "TaxProvision",
+    "NetIncome",
+    "DilutedEPS",
+    "DilutedAverageShares",
+  ],
+  [
+    "Balance sheet",
+    "CashAndCashEquivalents",
+    "AccountsReceivable",
+    "Inventory",
+    "CurrentAssets",
+    "NetPPE",
+    "TotalAssets",
+    "CurrentLiabilities",
+    "LongTermDebt",
+    "TotalDebt",
+    "TotalLiabilitiesNetMinorityInterest",
+    "RetainedEarnings",
+    "StockholdersEquity",
+  ],
+  [
+    "Cash flow",
+    "OperatingCashFlow",
+    "DepreciationAndAmortization",
+    "CapitalExpenditure",
+    "InvestingCashFlow",
+    "FinancingCashFlow",
+    "CashDividendsPaid",
+    "RepurchaseOfCapitalStock",
+    "ChangeInCash",
+    "FreeCashFlow",
+  ],
+];
+const pretty = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2");
 function Growth({ v }: { v: number | null }) {
   return v === null ? (
     <small>—</small>
@@ -129,26 +166,35 @@ function Growth({ v }: { v: number | null }) {
   );
 }
 function DownloadCSV() {
+  const { firms, pair } = useUniverse();
+  const keys = groups.flatMap((g) => g.slice(1));
   const data = [
     [
       "Ticker",
-      "Fiscal year",
-      "Revenue USD m",
-      "Operating income USD m",
-      "Net income USD m",
-      "Operating margin %",
-      "Net margin %",
-      "Basis",
-      "Source",
+      "Frequency",
+      "Period end",
+      "Currency",
+      "Units",
+      ...keys,
+      "OperatingMarginPct",
+      "NetMarginPct",
+      "Summary source",
+      "Statement provider",
     ],
     ...firms.flatMap((f) =>
-      f.history.map((r) => [
-        f.symbol,
-        r.year,
-        ...r.values,
-        "Consolidated US GAAP",
-        r.source,
-      ]),
+      (["history", "quarterly"] as const).flatMap((freq) =>
+        f[freq].map((r) => [
+          f.symbol,
+          freq === "history" ? "annual" : "quarterly",
+          r.date,
+          f.currency,
+          "millions except EPS",
+          ...keys.map((k) => r.fields[k]),
+          ...r.values.slice(3),
+          r.source,
+          f.fetched ? "Yahoo Finance" : "SEC",
+        ]),
+      ),
     ),
   ];
   return (
@@ -158,7 +204,7 @@ function DownloadCSV() {
         "data:text/csv;charset=utf-8," +
         encodeURIComponent(data.map((row) => row.join(",")).join("\r\n"))
       }
-      download="ABNB-BKNG-financials.csv"
+      download={pair.replace(",", "-") + "-financials.csv"}
     >
       <Download />
       Export CSV
@@ -166,17 +212,34 @@ function DownloadCSV() {
   );
 }
 function ComparisonChart() {
-  const [metric, setMetric] = useState(0),
+  const { firms } = useUniverse();
+  const mixed = firms[0].currency !== firms[1].currency;
+  const [metric, setMetric] = useState(mixed ? 3 : 0),
     [bars, toggle] = useState(false),
     [hover, setHover] = useState<number | null>(null),
-    [range, setRange] = useState(5);
+    [limit, setRange] = useState(5);
+  const years = firms[0].history
+    .filter(
+      (r) =>
+        r.values[metric] != null &&
+        firms[1].history.some(
+          (b) => b.year === r.year && b.values[metric] != null,
+        ),
+    )
+    .map((r) => r.year)
+    .slice(-limit);
+  const range = years.length;
   const rows = firms.map((f) =>
-    f.history.slice(-range).map((r) => r.values[metric]),
+    years.map((y) => f.history.find((r) => r.year === y)!.values[metric]!),
   );
-  const unit = metric > 2 ? "%" : "B";
-  const step = [5000, 2000, 1000, 10, 10][metric],
-    lo = Math.min(0, Math.floor(Math.min(...rows.flat()) / step) * step),
-    hi = Math.ceil(Math.max(...rows.flat()) / step) * step;
+  const peak = Math.max(0.0001, ...rows.flat().map(Math.abs));
+  const power = 10 ** Math.floor(Math.log10(peak / 5));
+  const step = Math.ceil(peak / 5 / power) * power;
+  const lo = Math.min(0, Math.floor(Math.min(0, ...rows.flat()) / step) * step),
+    hi = Math.max(
+      lo === 0 ? step : 0,
+      Math.ceil(Math.max(0, ...rows.flat()) / step) * step,
+    );
   const x = (j: number) =>
     (bars ? 76 : 6) + (j * (bars ? 848 : 988)) / (range - 1);
   const y = (n: number) => 8 + (210 * (hi - n)) / (hi - lo);
@@ -196,7 +259,7 @@ function ComparisonChart() {
               onChange={(e) => setMetric(+e.target.value)}
             >
               {labels.map((l, j) => (
-                <option key={l} value={j}>
+                <option key={l} value={j} disabled={mixed && j < 3}>
                   {l}
                 </option>
               ))}
@@ -209,7 +272,7 @@ function ComparisonChart() {
             {[3, 5].map((n) => (
               <button
                 key={n}
-                className={range === n ? "on" : ""}
+                className={limit === n ? "on" : ""}
                 onClick={() => setRange(n)}
               >
                 {n}Y
@@ -234,230 +297,194 @@ function ComparisonChart() {
         <Legend i={0} />
         <Legend i={1} />
       </div>
-      <div
-        className="graph"
-        onPointerLeave={() => setHover(null)}
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          setHover(
-            Math.min(
-              range - 1,
-              Math.max(
-                0,
-                Math.round(
-                  (((e.clientX - box.left) * 1000) / box.width - x(0)) /
-                    (x(1) - x(0)),
+      <p>
+        {mixed
+          ? "Different reporting currencies. Compare margins only."
+          : metric > 2
+            ? "Percent"
+            : "Amounts in " + firms[0].currency + " millions"}{" "}
+        Matched fiscal years · revenue uses operating revenue where total is
+        unavailable.
+      </p>
+      {range < 2 ? (
+        <p>At least two shared fiscal years with this metric are required.</p>
+      ) : (
+        <div
+          className="graph"
+          onPointerLeave={() => setHover(null)}
+          onPointerMove={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            setHover(
+              Math.min(
+                range - 1,
+                Math.max(
+                  0,
+                  Math.round(
+                    (((e.clientX - box.left) * 1000) / box.width - x(0)) /
+                      (x(1) - x(0)),
+                  ),
                 ),
               ),
-            ),
-          );
-        }}
-      >
-        {ticks.map((t) => (
-          <span key={t} className="tick" style={{ top: y(t) / 2.26 + "%" }}>
-            {metric > 2
-              ? t + "%"
-              : (t < 0 ? "−" : "") + "$" + Math.abs(t) / 1000 + unit}
-          </span>
-        ))}
-        <svg
-          viewBox="0 0 1000 226"
-          preserveAspectRatio="none"
-          width="100%"
-          height="100%"
-          role="img"
-          aria-label={labels[metric] + " by year. See Financials for values."}
+            );
+          }}
         >
           {ticks.map((t) => (
-            <line
-              key={t}
-              x2="1000"
-              y1={y(t)}
-              y2={y(t)}
-              stroke="#dfe5e5"
-              strokeDasharray={t ? "4 4" : "0"}
-            />
+            <span key={t} className="tick" style={{ top: y(t) / 2.26 + "%" }}>
+              {t.toLocaleString("en-US", {
+                notation: "compact",
+                maximumSignificantDigits: 3,
+              })}
+              {metric > 2 ? "%" : ""}
+            </span>
           ))}
-          {rows.map((r, i) => {
-            const d = r
-              .map((v, j) => (j ? "L" : "M") + x(j) + " " + y(v))
-              .join(" ");
-            return (
-              <g key={i}>
-                <defs>
-                  <linearGradient id={"fill" + i} x1="0" y1="0" x2="0" y2="1">
-                    <stop stopColor={colors[i]} stopOpacity=".17" />
-                    <stop
-                      offset="100%"
-                      stopColor={colors[i]}
-                      stopOpacity=".01"
-                    />
-                  </linearGradient>
-                </defs>
-                {bars ? (
-                  r.map((v, j) => (
-                    <rect
-                      key={j}
-                      x={x(j) + i * 43 - 42}
-                      width="39"
-                      y={Math.min(y(0), y(v))}
-                      height={Math.abs(y(v) - y(0))}
-                      rx="4"
-                      fill={colors[i]}
-                    />
-                  ))
-                ) : (
-                  <>
-                    <path
-                      d={d + " L994 " + y(0) + " L6 " + y(0) + " Z"}
-                      fill={"url(#fill" + i + ")"}
-                    />
-                    <path
-                      d={d}
-                      stroke={colors[i]}
-                      fill="none"
-                      strokeWidth="2.8"
-                      vectorEffect="non-scaling-stroke"
-                      strokeLinejoin="round"
-                    />
-                  </>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-        {rows[0].map((_, j) => (
-          <button
-            key={j}
-            className="year"
-            style={{ left: x(j) / 10 + "%" }}
-            onFocus={() => setHover(j)}
-            onBlur={() => setHover(null)}
-            onClick={() => setHover(j)}
+          <svg
+            viewBox="0 0 1000 226"
+            preserveAspectRatio="none"
+            width="100%"
+            height="100%"
+            role="img"
+            aria-label={labels[metric] + " by year. See Financials for values."}
           >
-            FY{2026 - range + j}
-          </button>
-        ))}
-        {!bars &&
-          rows.map((r, i) =>
-            r.map((v, j) => (
-              <i
-                key={i + "-" + j}
-                className="dot"
-                style={{
-                  left: x(j) / 10 + "%",
-                  top: y(v) / 2.26 + "%",
-                  background: colors[i],
-                }}
+            {ticks.map((t) => (
+              <line
+                key={t}
+                x2="1000"
+                y1={y(t)}
+                y2={y(t)}
+                stroke="#dfe5e5"
+                strokeDasharray={t ? "4 4" : "0"}
               />
-            )),
-          )}
-        {hover !== null && (
-          <div
-            className="tip"
-            style={{ left: "clamp(85px," + x(hover) / 10 + "%,100% - 85px)" }}
-          >
-            FY{2026 - range + hover} · {labels[metric]}
-            {rows.map((r, i) => (
-              <div key={i} className="between">
-                {firms[i].symbol}
-                <strong>{fmt(r[hover], metric)}</strong>
-              </div>
             ))}
-          </div>
-        )}
-      </div>
+            {rows.map((r, i) => {
+              const d = r
+                .map((v, j) => (j ? "L" : "M") + x(j) + " " + y(v))
+                .join(" ");
+              return (
+                <g key={i}>
+                  <defs>
+                    <linearGradient id={"fill" + i} x1="0" y1="0" x2="0" y2="1">
+                      <stop stopColor={colors[i]} stopOpacity=".17" />
+                      <stop
+                        offset="100%"
+                        stopColor={colors[i]}
+                        stopOpacity=".01"
+                      />
+                    </linearGradient>
+                  </defs>
+                  {bars ? (
+                    r.map((v, j) => (
+                      <rect
+                        key={j}
+                        x={x(j) + i * 43 - 42}
+                        width="39"
+                        y={Math.min(y(0), y(v))}
+                        height={Math.abs(y(v) - y(0))}
+                        rx="4"
+                        fill={colors[i]}
+                      />
+                    ))
+                  ) : (
+                    <>
+                      <path
+                        d={d + " L994 " + y(0) + " L6 " + y(0) + " Z"}
+                        fill={"url(#fill" + i + ")"}
+                      />
+                      <path
+                        d={d}
+                        stroke={colors[i]}
+                        fill="none"
+                        strokeWidth="2.8"
+                        vectorEffect="non-scaling-stroke"
+                        strokeLinejoin="round"
+                      />
+                    </>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+          {rows[0].map((_, j) => (
+            <button
+              key={j}
+              className="year"
+              style={{ left: x(j) / 10 + "%" }}
+              onFocus={() => setHover(j)}
+              onBlur={() => setHover(null)}
+              onClick={() => setHover(j)}
+            >
+              FY{years[j]}
+            </button>
+          ))}
+          {!bars &&
+            rows.map((r, i) =>
+              r.map((v, j) => (
+                <i
+                  key={i + "-" + j}
+                  className="dot"
+                  style={{
+                    left: x(j) / 10 + "%",
+                    top: y(v) / 2.26 + "%",
+                    background: colors[i],
+                  }}
+                />
+              )),
+            )}
+          {hover !== null && hover < range && (
+            <div
+              className="tip"
+              style={{ left: "clamp(85px," + x(hover) / 10 + "%,100% - 85px)" }}
+            >
+              FY{years[hover]} · {labels[metric]}
+              {rows.map((r, i) => (
+                <div key={i} className="between">
+                  {firms[i].symbol}
+                  <strong>{fmt(r[hover], metric)}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
-function Summary({
-  year,
-  setYear,
-  go,
-}: {
-  year: number;
-  setYear: (n: number) => void;
-  go: (n: number) => void;
-}) {
+function Summary({ go }: { go: (n: number) => void }) {
+  const { firms } = useUniverse();
+  const years = Array.from(
+    new Set(firms.flatMap((f) => f.history.map((r) => r.year))),
+  ).sort();
+  const [year, setYear] = useState("latest");
+  const selected = firms.map((f) =>
+    year === "latest"
+      ? f.history.at(-1)
+      : f.history.find((r) => r.year === +year),
+  );
   return (
     <>
       <div className="cards">
         {firms.map((f, i) => {
-          const r = f.history[year],
-            series = f.history.slice(0, year + 1).map((o) => o.values[0]);
-          const p = series
-            .map(
-              (v, j) =>
-                3 +
-                (134 * j) / Math.max(year, 1) +
-                "," +
-                (47 -
-                  (40 * (v - series[0])) /
-                    Math.max(1, r.values[0] - series[0])),
-            )
-            .join(" ");
+          const r = selected[i];
           return (
-            <section
-              key={i}
-              className="card"
-              style={{ "--accent": colors[i] } as React.CSSProperties}
-            >
+            <section key={f.symbol} className="card">
               <div className="between">
-                <div className="row">
-                  <Logo i={i} />
-                  <div>
-                    <h2>{f.name}</h2>
-                    <small>{f.symbol} &nbsp;·&nbsp; NASDAQ</small>
-                  </div>
-                </div>
-                <a
-                  className="arrow"
-                  aria-label={"Open " + f.symbol + " filing"}
-                  href={r.source}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <ArrowUpRight />
-                </a>
+                <h2>{f.name}</h2>
+                <Legend i={i} />
               </div>
-              <div className="between revenue">
-                <div>
-                  <small>Revenue · FY{r.year}</small>
-                  <div className="row">
-                    <strong>{fmt(r.values[0], 0)}</strong>
+              {r ? (
+                <>
+                  <p>
+                    {basis(r)} · {r.date}
+                  </p>
+                  <div className="between revenue">
+                    <strong>
+                      {f.currency} {fmt(r.values[0], 0)}
+                    </strong>
                     <Growth v={r.growth[0]} />
                   </div>
-                </div>
-                {year > 0 && (
-                  <svg
-                    viewBox="0 0 140 54"
-                    className="spark"
-                    aria-label="Revenue since FY2021"
-                  >
-                    <defs>
-                      <linearGradient id={"s" + i} x1="0" y1="0" x2="0" y2="1">
-                        <stop stopColor={colors[i]} stopOpacity=".24" />
-                        <stop
-                          offset="1"
-                          stopColor={colors[i]}
-                          stopOpacity="0"
-                        />
-                      </linearGradient>
-                    </defs>
-                    <polygon
-                      points={"3,54 " + p + " 137,54"}
-                      fill={"url(#s" + i + ")"}
-                    />
-                    <polyline
-                      points={p}
-                      stroke={colors[i]}
-                      strokeWidth="2.4"
-                      fill="none"
-                    />
-                    <circle cx="137" cy="7" r="3" fill={colors[i]} />
-                  </svg>
-                )}
-              </div>
+                </>
+              ) : (
+                <p>No matching annual record.</p>
+              )}
             </section>
           );
         })}
@@ -466,40 +493,38 @@ function Summary({
       <section>
         <div className="between">
           <h2>Key metrics</h2>
-          <label className="select">
-            <select
-              aria-label="Fiscal year"
-              value={year}
-              onChange={(e) => setYear(+e.target.value)}
-            >
-              {firms[0].history.map((r, j) => (
-                <option key={j} value={j}>
-                  FY{r.year}
-                </option>
-              ))}
-            </select>
-            <ChevronDown />
-          </label>
+          <select
+            aria-label="Fiscal year"
+            className="select"
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+          >
+            <option value="latest">Latest available</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                FY{y}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="scroll">
           <table>
             <thead>
               <tr>
                 <th>Metric</th>
-                <th>
-                  <Legend i={0} />
-                </th>
-                <th>
-                  <Legend i={1} />
-                </th>
+                {firms.map((f, i) => (
+                  <th key={i}>
+                    {f.symbol} · {f.currency} · {selected[i]?.date || "—"}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {labels.map((l, j) => (
                 <tr key={j}>
                   <td>{l}</td>
-                  {firms.map((f) => (
-                    <td key={f.symbol}>{fmt(f.history[year].values[j], j)}</td>
+                  {selected.map((r, i) => (
+                    <td key={i}>{fmt(r?.values[j], j)}</td>
                   ))}
                 </tr>
               ))}
@@ -514,79 +539,149 @@ function Summary({
   );
 }
 function Statements() {
+  const { firms } = useUniverse();
+  const [group, set] = useState(0),
+    [quarter, quarterly] = useState(false);
   return (
     <>
-      {firms.map((f, i) => (
-        <section key={i}>
-          <div className="row">
-            <Logo i={i} />
-            <h2>{f.name}</h2>
-          </div>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>USD millions</th>
-                  {f.history.map((r) => (
-                    <th key={r.year}>
-                      <a href={r.source} target="_blank" rel="noreferrer">
-                        FY{r.year} ↗
-                      </a>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {labels.map((l, j) => (
-                  <tr key={j}>
-                    <td>{l}</td>
-                    {f.history.map((r) => (
-                      <td key={r.year}>{fmt(r.values[j], j)}</td>
+      <div className="qnav">
+        {groups.map(([title], i) => (
+          <button
+            className={group === i ? "selected" : ""}
+            key={i}
+            onClick={() => set(i)}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      <div className="qnav">
+        {["Annual", "Quarterly"].map((l, i) => (
+          <button
+            key={i}
+            className={quarter === !!i ? "selected" : ""}
+            onClick={() => quarterly(!!i)}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      {firms.map((f) => {
+        const rows = quarter ? f.quarterly : f.history;
+        return (
+          <section key={f.symbol}>
+            <h2>
+              {f.name} · {f.symbol}
+            </h2>
+            <p>
+              {f.currency || "Currency unavailable"} · Millions except EPS ·
+              Period ends as supplied. Dashes indicate missing data.
+            </p>
+            {!rows.length ? (
+              <p>
+                No {quarter ? "quarterly" : "annual"} statements available for
+                this listing.
+              </p>
+            ) : (
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{groups[group][0]}</th>
+                      {rows.map((r) => (
+                        <th key={r.date}>{r.date}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {groups[group].slice(1).map((k) => (
+                      <tr key={k}>
+                        <td>{pretty(k)}</td>
+                        {rows.map((r) => (
+                          <td key={r.date}>
+                            {r.fields[k] == null ? "—" : nf.format(r.fields[k])}
+                          </td>
+                        ))}
+                      </tr>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
-      <section>
-        <h2>Calculation notes</h2>
-        <p>
-          Operating margin = operating income ÷ revenue. Net margin = net income
-          ÷ revenue. Revenue growth compares the selected year with the prior
-          year. FY2021 growth is unavailable. Reported profits include tax
-          effects and exceptional items.
-        </p>
-      </section>
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p>
+              <a
+                href={
+                  "https://finance.yahoo.com/quote/" +
+                  encodeURIComponent(f.symbol) +
+                  "/" +
+                  ["financials", "balance-sheet", "cash-flow"][group] +
+                  "/"
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                Yahoo Finance ↗
+              </a>
+              {!quarter && f.history.some((r) => r.source.includes("sec.gov"))
+                ? " · SEC annual income statement figures retained where available."
+                : ""}
+            </p>
+          </section>
+        );
+      })}
     </>
   );
 }
 function Library() {
+  const { firms } = useUniverse();
   return (
     <>
-      {firms.map((f, i) => (
-        <section key={i}>
-          <div className="row">
-            <Logo i={i} />
-            <h2>{f.name}</h2>
-          </div>
-          {[4, 1].map((j) => (
+      {firms.map((f) => (
+        <section key={f.symbol}>
+          <h2>
+            {f.name} · {f.symbol}
+          </h2>
+          <p>
+            {f.history.length} annual and {f.quarterly.length} quarterly
+            observations · {f.currency || "Currency unavailable"}
+            {f.fetched
+              ? " · Retrieved " + new Date(f.fetched).toLocaleString()
+              : ""}
+          </p>
+          {["financials", "balance-sheet", "cash-flow"].map((path, i) => (
             <a
+              key={path}
               className="file"
-              key={j}
-              href={f.history[j].source}
+              target="_blank"
+              rel="noreferrer"
+              href={
+                "https://finance.yahoo.com/quote/" +
+                encodeURIComponent(f.symbol) +
+                "/" +
+                path +
+                "/"
+              }
+            >
+              <FileText />
+              {groups[i][0]} · Yahoo Finance <ExternalLink />
+            </a>
+          ))}
+          {[
+            ...new Set(
+              f.history
+                .map((r) => r.source)
+                .filter((url) => url.includes("sec.gov")),
+            ),
+          ].map((url) => (
+            <a
+              key={url}
+              className="file"
+              href={url}
               target="_blank"
               rel="noreferrer"
             >
               <FileText />
-              <div>
-                <strong>FY{j === 4 ? "2025" : "2023"} Form 10-K</strong>
-                <p>
-                  Consolidated Statements of Operations ·{" "}
-                  {j === 4 ? "FY2023–2025" : "FY2021–2022"}
-                </p>
-              </div>
+              SEC annual filing · {url.split("/").pop()}
               <ExternalLink />
             </a>
           ))}
@@ -595,29 +690,35 @@ function Library() {
       <section>
         <h2>Coverage</h2>
         <p>
-          These links support the historical dashboard. Quarterly statements,
-          investor presentations and management transcripts are still pending.
-          Quotes update separately from the historical statements.
+          Provider data may be standardized or restated. Verify each line
+          against issuer filings before relying on it. Summary margins use
+          operating revenue when total revenue is unavailable. Prices and
+          statement amounts may be in different currencies.
         </p>
       </section>
     </>
   );
 }
 function Research() {
+  const { pair } = useUniverse();
+  const groupKey = pair === "ABNB,BKNG" ? "" : "-" + pair;
   const [count, setCount] = useState(2);
   useEffect(
     () =>
       setCount(
         Math.min(
           9,
-          Math.max(2, Number(localStorage.getItem("folio-stage")) || 2),
+          Math.max(
+            2,
+            Number(localStorage.getItem("folio-stage" + groupKey)) || 2,
+          ),
         ),
       ),
     [],
   );
   function mark(n: number) {
     setCount(n);
-    localStorage.setItem("folio-stage", String(n));
+    localStorage.setItem("folio-stage" + groupKey, String(n));
   }
   return (
     <section>
@@ -652,12 +753,17 @@ function Research() {
   );
 }
 function Notes() {
+  const { pair } = useUniverse();
+  const groupKey = pair === "ABNB,BKNG" ? "" : "-" + pair;
   const [value, set] = useState("");
-  useEffect(() => set(localStorage.getItem("folio-notes") || ""), []);
+  useEffect(
+    () => set(localStorage.getItem("folio-notes" + groupKey) || ""),
+    [],
+  );
   return (
     <section>
       <div className="between">
-        <h2>ABNB / BKNG</h2>
+        <h2>{pair.replace(",", " / ")}</h2>
         <a
           className="btn"
           download="research-notes.md"
@@ -674,15 +780,22 @@ function Notes() {
         value={value}
         onChange={(e) => {
           set(e.target.value);
-          localStorage.setItem("folio-notes", e.target.value);
+          localStorage.setItem("folio-notes" + groupKey, e.target.value);
         }}
       />
     </section>
   );
 }
 export default function Home() {
+  return (
+    <Universe>
+      <WorkspacePage />
+    </Universe>
+  );
+}
+function WorkspacePage() {
+  const { firms, pair } = useUniverse();
   const [page, setPage] = useState(7),
-    [year, setYear] = useState(4),
     [open, setOpen] = useState(false);
   function go(n: number) {
     setPage(n);
@@ -760,7 +873,9 @@ export default function Home() {
                 </button>
                 <PanelLeft /> <span>Workspace</span>
                 <ChevronRight />{" "}
-                <strong>{page === 6 ? "Quant lab" : "Online travel"}</strong>
+                <strong>
+                  {page === 6 ? "Quant lab" : pair.replace(",", " / ")}
+                </strong>
               </div>
               {page === 6 ? (
                 <a className="btn primary" href="/factor-ledger.csv" download>
@@ -782,32 +897,45 @@ export default function Home() {
                   <div className="subtitle">
                     {page === 6
                       ? "Developed markets · 6 factors · Jan 2006 – Dec 2025"
-                      : "Airbnb & Booking Holdings / USD millions"}
+                      : firms
+                          .map(
+                            (f) =>
+                              f.symbol + " · " + (f.currency || f.exchange),
+                          )
+                          .join(" / ")}
                   </div>
                 </div>
                 {page !== 6 && (
                   <button className="verified" onClick={() => go(4)}>
-                    <ShieldCheck /> SEC filings
+                    <ShieldCheck /> Sources
                   </button>
                 )}
               </div>
-              {[0, 1, 2, 7].includes(page) && <QuoteBar />}
+              {page !== 6 && (
+                <>
+                  <StockPicker />
+                  <QuoteBar />
+                </>
+              )}
               {page === 6 ? (
                 <Quant />
               ) : page === 7 ? (
-                <Review go={go} />
+                <Review key={pair} go={go} />
               ) : page === 0 ? (
-                <Summary year={year} setYear={setYear} go={go} />
+                <Summary
+                  key={pair + firms.map((f) => f.currency).join()}
+                  go={go}
+                />
               ) : page === 1 ? (
                 <Statements />
               ) : page === 2 || page >= 8 ? (
                 <Lab page={page} />
               ) : page === 3 ? (
-                <Research />
+                <Research key={pair} />
               ) : page === 4 ? (
                 <Library />
               ) : (
-                <Notes />
+                <Notes key={pair} />
               )}
               {page === 6 ? (
                 <footer>
@@ -816,10 +944,8 @@ export default function Home() {
                 </footer>
               ) : (
                 <footer>
-                  Academic research · Consolidated US GAAP ·{" "}
-                  <button onClick={() => go(4)}>
-                    FY2023 & FY2025 Forms 10-K ↗
-                  </button>
+                  Academic research · Provider data ·{" "}
+                  <button onClick={() => go(4)}>Sources ↗</button>
                 </footer>
               )}
             </article>

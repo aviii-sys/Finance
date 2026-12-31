@@ -7,12 +7,15 @@ import {
   useRef,
   useState,
 } from "react";
+import { useUniverse } from "./universe";
 import { RefreshCw } from "lucide-react";
 
 type Quote = {
   symbol: string;
   price: number;
   change: number | null;
+  currency: string;
+  zone: string;
   source: string;
   time: number;
 };
@@ -22,28 +25,31 @@ const Market = createContext<{
   reload: () => void;
 }>({ list: [], busy: true, reload: () => {} });
 export function MarketProvider({ children }: { children: React.ReactNode }) {
+  const { pair } = useUniverse();
   const [list, set] = useState<Quote[]>([]),
     [busy, wait] = useState(true);
-  const pending = useRef(false);
+  const pending = useRef(0);
   const reload = useCallback(async () => {
-    if (pending.current || document.hidden) return;
-    pending.current = true;
+    if (document.hidden) return;
+    const ticket = ++pending.current;
     wait(true);
     try {
-      const response = await fetch("/market/quotes", {
-        cache: "no-store",
-        signal: AbortSignal.timeout(13000),
-      });
+      const response = await fetch(
+        "/market/quotes?symbols=" + encodeURIComponent(pair),
+        {
+          cache: "no-store",
+          signal: AbortSignal.timeout(13000),
+        },
+      );
       if (!response.ok) throw Error();
       const data = await response.json();
-      set(data.quotes);
+      if (ticket === pending.current) set(data.quotes);
     } catch {
-      set([]);
+      if (ticket === pending.current) set([]);
     } finally {
-      wait(false);
-      pending.current = false;
+      if (ticket === pending.current) wait(false);
     }
-  }, []);
+  }, [pair]);
   useEffect(() => {
     reload();
     const timer = setInterval(reload, 60000);
@@ -59,7 +65,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
 }
 const stamp = (q: Quote) =>
   new Date(q.time).toLocaleString("en-US", {
-    timeZone: "America/New_York",
+    timeZone: q.zone,
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -67,10 +73,11 @@ const stamp = (q: Quote) =>
     timeZoneName: "short",
   });
 export function QuoteBar() {
+  const { firms } = useUniverse();
   const { list, busy, reload } = useContext(Market);
   return (
     <div className="quotes noPrint">
-      {["ABNB", "BKNG"].map((s) => {
+      {firms.map(({ symbol: s }) => {
         const q = list.find((x) => x.symbol === s);
         const url =
           q?.source === "CNBC"
@@ -81,7 +88,13 @@ export function QuoteBar() {
             <strong>{s}</strong>{" "}
             {q ? (
               <>
-                <b>${q.price.toFixed(2)}</b>
+                <b>
+                  {q.currency}{" "}
+                  {q.price.toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 6,
+                  })}
+                </b>
                 {q.change !== null && (
                   <span
                     style={{ color: q.change >= 0 ? "#08735e" : "#ae3c3c" }}
@@ -111,7 +124,7 @@ export function QuoteBar() {
       >
         <RefreshCw />
       </button>
-      <small>USD · Last trade · May be delayed · Refreshes every minute</small>
+      <small>Last trade · May be delayed · Refreshes every minute</small>
     </div>
   );
 }
@@ -122,11 +135,22 @@ export function ImportQuote({
   symbol: string;
   apply: (price: string, date: string, source: string) => void;
 }) {
+  const { firms } = useUniverse();
   const { list } = useContext(Market);
   const quote = list.find((q) => q.symbol === symbol);
   if (!quote) return null;
+  const currency = firms.find((f) => f.symbol === symbol)?.currency;
+  if (quote.currency !== currency)
+    return (
+      <p role="alert">
+        Quote in {quote.currency} · statements in{" "}
+        {currency || "unknown currency"}. Enter a converted price in the
+        statement currency and document FX, price units and any depositary share
+        ratio.
+      </p>
+    );
   const date = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "America/New_York",
+    timeZone: quote.zone,
   }).format(quote.time);
   return (
     <div className="row quote-action">
@@ -140,12 +164,19 @@ export function ImportQuote({
             quote.source +
               " · " +
               symbol +
-              " · USD · " +
+              " · " +
+              quote.currency +
+              " · " +
               new Date(quote.time).toISOString(),
           )
         }
       >
-        Use {symbol} quote · ${quote.price.toFixed(2)}
+        Use {symbol} quote ·{" "}
+        {quote.currency === "USD" ? "$" : quote.currency + " "}
+        {quote.price.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 6,
+        })}
       </button>
       <small>{stamp(quote)} · Match shares and financials to this date.</small>
     </div>

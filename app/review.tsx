@@ -1,17 +1,38 @@
 import { useState } from "react";
-import rows from "./screen.json";
+import { useUniverse } from "./universe";
 import firms from "./companies.json";
 export default function Review({ go }: { go: (i: number) => void }) {
   const [ticker, set] = useState("Both");
+  const { firms: pair, screen: rows } = useUniverse();
+  if (!rows)
+    return (
+      <section>
+        <h2>Analyzing annual margins…</h2>
+      </section>
+    );
+  if (!rows.length)
+    return (
+      <section>
+        <h2>Insufficient comparable statements</h2>
+        <p>
+          The model requires at least four observations with revenue, operating
+          income and net income.
+        </p>
+        <button className="btn" onClick={() => go(1)}>
+          Review financials
+        </button>
+      </section>
+    );
   const selected = rows.filter((r) => ticker === "Both" || r.ticker === ticker);
-  const lead = selected[0];
+  const lead = selected[0] || rows[0];
   const tax = lead.ticker === "ABNB" && lead.year === 2023;
   return (
     <>
       <div className="qnav">
-        {["Both", "ABNB", "BKNG"].map((t) => (
+        {["Both", ...pair.map((f) => f.symbol)].map((t) => (
           <button
             key={t}
+            disabled={t !== "Both" && !rows.some((r) => r.ticker === t)}
             className={ticker === t ? "selected" : ""}
             onClick={() => set(t)}
           >
@@ -47,7 +68,8 @@ export default function Review({ go }: { go: (i: number) => void }) {
         <h2>Earnings quality review</h2>
         <p>
           The model ranks unusual margin patterns. Select a fiscal year to
-          inspect the underlying SEC filing.
+          inspect the statement source. Revenue uses operating revenue when
+          total revenue is unavailable.
         </p>
         <div className="scroll">
           <table>
@@ -85,17 +107,16 @@ export default function Review({ go }: { go: (i: number) => void }) {
           <summary>How to interpret the screen</summary>
           <p>
             Python fits an unsupervised Isolation Forest with 500 trees and seed
-            42 across ten company-years. It uses operating margin and (net
-            income − operating income) ÷ revenue. Higher scores indicate unusual
-            combinations. Filtering changes the view only.
+            42 across {rows.length} company-years. It uses operating margin and
+            (net income − operating income) ÷ revenue. Higher scores indicate
+            unusual combinations. Filtering changes the view only.
           </p>
           <p>
             Robust z compares the margin gap to its pooled median, scaled by
             0.67449 divided by median absolute deviation. Both diagnostics use
             the full sample, including later years. This small retrospective
             sample cannot establish fraud, validate prediction accuracy or
-            support a trading signal. The tax explanation is a separate filing
-            review.
+            support a trading signal.
           </p>
         </details>
       </section>
