@@ -10,7 +10,15 @@ Use Node 22 and Python 3.12. Run `npm ci`, `uv venv .venv --python 3.12`, `uv pi
 
 Choose a search result on the initial page to open the AI report. For a saved selection, click **Generate report**. From other tools a new selection starts research in the background. Refresh reruns the snapshot. Download the standalone HTML, use Print / PDF or export the audit JSON before closing the tab.
 
-The research endpoint accepts a listing and optional comparison symbol. It fetches Yahoo Finance statements, market prices, ACWI, Treasury yield and applicable FX series. It uses completed monthly observations for USD risk estimates. Isolation Forest flags unusual observations. A random forest estimates absolute monthly moves with a 12-month holdout comparison. Python rules write the narrative from model outputs. No external language model or API key is required.
+The research endpoint accepts a listing and optional comparison symbol. It fetches Yahoo Finance statements, market prices, ACWI, Treasury yield and applicable FX series. It uses completed monthly observations for USD risk estimates. Isolation Forest flags unusual observations. A random forest estimates absolute monthly moves with a 12-month holdout comparison. The quantitative report always includes a rules-based summary.
+
+## OpenAI research brief
+
+Set OPENAI_API_KEY in the server environment (.env.local for npm run dev on Node 22, or a sensitive Production variable on Vercel followed by a redeploy). Never use a NEXT_PUBLIC_ prefix. OPENAI_MODEL optionally overrides gpt-5.4-mini. Use a model supporting Responses API structured outputs.
+
+Each research run can incur API charges. This public endpoint has a local limit of eight generation attempts per minute per warm Python worker. It is not a global cap. Configure Vercel firewall limits and API project usage alerts before opening paid generation to wider traffic. No key is required for the base quant report.
+
+The server sends the public issuer snapshot, selected comparison, statements and computed exhibits to OpenAI with store disabled. The six-part brief references exhibits and inserts figures from a server-controlled dictionary. Validation checks references and numerical placeholders, but cannot verify the logic of every assertion. Missing credentials, unusable responses or provider failures leave the original report intact with a status message. The brief is included in HTML, print and audit exports.
 
 Operating companies with sufficient evidence receive three five-year DCF scenarios, a sensitivity grid and a separate ten-year reverse DCF and Monte Carlo analysis. The report discloses scenario assumptions, proxies and missing evidence. Financial issuers use a common-equity model. Unsupported valuations are withheld. Provider outages, stale prices, short histories and unverified receipt conversions can limit coverage. Check notes and corporate actions against filings before relying on the analysis.
 

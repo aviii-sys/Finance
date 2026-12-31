@@ -7,6 +7,11 @@ type Section = {
   rows: string[][];
 };
 export type Research = {
+  analyst?: {
+    status: string;
+    model?: string;
+    paragraphs?: { title: string; body: string; citations: string[] }[];
+  };
   symbol: string;
   name: string;
   sector: string;
@@ -56,7 +61,7 @@ export function ResearchProvider({ children }: { children: React.ReactNode }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "research", symbol, peer }),
-        signal: AbortSignal.timeout(50000),
+        signal: AbortSignal.timeout(75000),
       });
       const v = await r.json();
       if (!r.ok || v.symbol !== symbol || !Array.isArray(v.sections))

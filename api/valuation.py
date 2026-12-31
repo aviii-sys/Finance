@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from models import run
 from automatic import research
 from narrative import report
+from analyst import augment
 from statements import screen, statements
 from urllib.parse import parse_qs, urlsplit
 from decimal import Decimal as D, InvalidOperation
@@ -91,7 +92,7 @@ class handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("Expected a JSON object.")
             result = (
-                report(research(payload, compute))
+                augment(report(research(payload, compute)))
                 if payload.get("mode") == "research"
                 else screen(payload)
                 if payload.get("mode") == "screen"

@@ -57,7 +57,7 @@ function ReportBody({ r }: { r: Research }) {
   const peak = simulation ? Math.max(...simulation.bins) : 0;
   return (
     <div id="automated-report">
-      <section className="finding cover">
+      <section id="Overview" className="finding cover">
         <small>
           {r.symbol} &nbsp; / &nbsp; {r.sector} &nbsp; / &nbsp;{" "}
           {r.stamp.slice(0, 10)}
@@ -86,6 +86,48 @@ function ReportBody({ r }: { r: Research }) {
           </p>
         )}
       </section>
+      {r.analyst?.paragraphs ? (
+        <>
+          <section>
+            <small>OPENAI · {r.analyst.model}</small>
+            <h2>Investment committee brief</h2>
+            <p>
+              AI interpretation of this snapshot. Follow the exhibit links to
+              check the analysis. Verify conclusions against primary filings.
+            </p>
+          </section>
+          {r.analyst.paragraphs.map((p) => (
+            <section key={p.title}>
+              <h2>{p.title}</h2>
+              <p>{p.body}</p>
+              <div className="sources">
+                {p.citations.map((id) => (
+                  <a key={id} href={"#" + id}>
+                    {id === "Overview"
+                      ? "Overview"
+                      : r.sections[Number(id.slice(1)) - 1]?.title}{" "}
+                    ↓
+                  </a>
+                ))}
+              </div>
+            </section>
+          ))}
+        </>
+      ) : (
+        <section role="status">
+          <strong>Quantitative report only</strong>
+          <p>
+            {r.analyst?.status === "unconfigured"
+              ? "OpenAI report generation is not configured."
+              : r.analyst?.status === "invalid"
+                ? "The OpenAI draft failed validation."
+                : r.analyst?.status === "limited"
+                  ? "OpenAI generation is rate limited. Try again later."
+                  : "OpenAI analysis is unavailable. Refresh to retry."}{" "}
+            The following analysis uses financial rules and statistical models.
+          </p>
+        </section>
+      )}
       <section>
         <h2>Research summary</h2>
         {r.thesis.slice(1).map((text, i) => (
@@ -95,15 +137,14 @@ function ReportBody({ r }: { r: Research }) {
           Machine-assisted analysis of financial statements and market returns.
           Figures are model scenarios, not price targets.{" "}
           {r.audit.gaps.length > 0 && (
-            <a href="#auto-audit">See {r.audit.gaps.length} coverage notes ↓</a>
+            <a href={"#E" + r.sections.length}>
+              See {r.audit.gaps.length} coverage notes ↓
+            </a>
           )}
         </p>
       </section>
       {r.sections.map((s, i) => (
-        <section
-          key={s.title}
-          id={i === r.sections.length - 1 ? "auto-audit" : undefined}
-        >
+        <section key={s.title} id={"E" + (i + 1)}>
           <h2>{s.title}</h2>
           {s.text.map((p, j) => (
             <p key={j}>{p}</p>
@@ -274,7 +315,7 @@ export default function Automatic({
           </h2>
           <p>
             Fetching reported statements, prices, benchmark returns and rates.
-            The analysis runs on this snapshot and flags missing evidence.
+            Running valuation models and preparing the research brief.
           </p>
           <progress style={{ width: "100%" }} />
         </section>

@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+if (process.loadEnvFile && (await import("node:fs")).existsSync(".env.local"))
+  process.loadEnvFile(".env.local");
 const servers = [
   spawn(".venv/bin/python", ["api/valuation.py"], { stdio: "inherit" }),
   spawn(
