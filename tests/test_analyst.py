@@ -1,4 +1,5 @@
 import io
+from urllib.error import HTTPError
 import json
 from unittest import TestCase
 from unittest.mock import patch
@@ -87,3 +88,16 @@ class AnalystTests(TestCase):
     def test_disabled(self, call):
         self.assertEqual(augment(self.report)["analyst"]["status"], "unconfigured")
         call.assert_not_called()
+
+    @patch("analyst.reserve", return_value=True)
+    @patch("analyst.urlopen")
+    def test_provider_limits(self, call, reserve):
+        for code, expected in [
+            ("insufficient_quota", "quota"),
+            ("rate_limit_exceeded", "limited"),
+        ]:
+            body = json.dumps({"error": {"code": code, "message": "private"}}).encode()
+            call.side_effect = HTTPError(
+                "https://api.openai.com", 429, "", {}, io.BytesIO(body)
+            )
+            self.assertEqual(augment(self.report)["analyst"], {"status": expected})

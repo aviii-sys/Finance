@@ -121,9 +121,11 @@ function ReportBody({ r }: { r: Research }) {
               ? "OpenAI report generation is not configured."
               : r.analyst?.status === "invalid"
                 ? "The OpenAI draft failed validation."
-                : r.analyst?.status === "limited"
-                  ? "OpenAI generation is rate limited. Try again later."
-                  : "OpenAI analysis is unavailable. Refresh to retry."}{" "}
+                : r.analyst?.status === "quota"
+                  ? "OpenAI API quota is exhausted. The project owner needs to check billing and usage limits."
+                  : r.analyst?.status === "limited"
+                    ? "OpenAI generation is rate limited. Try again later."
+                    : "OpenAI analysis is unavailable. Refresh to retry."}{" "}
             The following analysis uses financial rules and statistical models.
           </p>
         </section>

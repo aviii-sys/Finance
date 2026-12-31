@@ -163,6 +163,30 @@ def parse(response, exhibits):
     return dict(status="generated", model=response["model"], paragraphs=results)
 
 
+def api_failure(error):
+    # Never forward provider messages, identifiers or headers to the browser.
+    with error:
+        if error.code != 429:
+            return "unavailable"
+        try:
+            detail = json.loads(error.read(16384))["error"]
+            if (
+                detail.get("code") == "insufficient_quota"
+                or detail.get("type") == "insufficient_quota"
+            ):
+                return "quota"
+        except (
+            OSError,
+            HTTPException,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+        ):
+            pass
+    return "limited"
+
+
 def augment(report):
     key = os.getenv("OPENAI_API_KEY", "").strip()
     status = "unconfigured"
@@ -186,7 +210,7 @@ def augment(report):
                 report["analyst"] = parse(response, exhibits)
                 return report
             except HTTPError as e:
-                status = "limited" if e.code == 429 else "unavailable"
+                status = api_failure(e)
             except (OSError, HTTPException):
                 status = "unavailable"
             except (ValueError, KeyError, TypeError, IndexError, AttributeError):
