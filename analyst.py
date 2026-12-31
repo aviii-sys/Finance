@@ -91,7 +91,7 @@ def evidence(r):
     }
 
 
-def request_body(exhibits):
+def report_schema(exhibits):
     paragraph = {
         "type": "object",
         "additionalProperties": False,
@@ -110,20 +110,57 @@ def request_body(exhibits):
         "required": list(HEADINGS),
         "properties": dict.fromkeys(HEADINGS, paragraph),
     }
+    return schema
+
+
+def prompt(exhibits):
+    return json.dumps(
+        {"headings": HEADINGS, "evidence": exhibits}, default=float, allow_nan=False
+    )
+
+
+def gemini_request(exhibits, key):
+    model = os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+", model):
+        raise ValueError()
+    body = {
+        "systemInstruction": {
+            "parts": [
+                {
+                    "text": INSTRUCTIONS
+                    + " Only include exhibit IDs in citations, never in the paragraph body. Copy placeholder names exactly from Overview.tokens using double braces."
+                }
+            ]
+        },
+        "contents": [{"role": "user", "parts": [{"text": prompt(exhibits)}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseJsonSchema": report_schema(exhibits),
+            "maxOutputTokens": 4096,
+        },
+    }
+    return Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        + model
+        + ":generateContent",
+        data=json.dumps(body).encode(),
+        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+    )
+
+
+def request_body(exhibits):
     return dict(
         model=os.getenv("OPENAI_MODEL") or "gpt-5.4-mini",
         store=False,
         instructions=INSTRUCTIONS,
-        input=json.dumps(
-            {"headings": HEADINGS, "evidence": exhibits}, default=float, allow_nan=False
-        ),
+        input=prompt(exhibits),
         max_output_tokens=2400,
         text={
             "format": {
                 "type": "json_schema",
                 "name": "equity_note",
                 "strict": True,
-                "schema": schema,
+                "schema": report_schema(exhibits),
             }
         },
     )
@@ -140,7 +177,23 @@ def parse(response, exhibits):
     ]
     if len(parts) != 1 or parts[0]["type"] != "output_text":
         raise ValueError()
-    note = json.loads(parts[0]["text"])
+    return validate_note(parts[0]["text"], response["model"], exhibits)
+
+
+def parse_gemini(response, exhibits):
+    candidate = response["candidates"][0]
+    if candidate["finishReason"] != "STOP":
+        raise ValueError()
+    text = "".join(
+        part["text"]
+        for part in candidate["content"]["parts"]
+        if not part.get("thought")
+    )
+    return validate_note(text, response["modelVersion"], exhibits)
+
+
+def validate_note(text, model, exhibits):
+    note = json.loads(text)
     if set(note) != set(HEADINGS):
         raise ValueError()
     tokens = exhibits["Overview"]["tokens"]
@@ -160,12 +213,14 @@ def parse(response, exhibits):
         results.append(
             dict(title=title, body=body, citations=list(dict.fromkeys(refs)))
         )
-    return dict(status="generated", model=response["model"], paragraphs=results)
+    return dict(status="generated", model=model, paragraphs=results)
 
 
-def api_failure(error):
+def api_failure(error, gemini=False):
     # Never forward provider messages, identifiers or headers to the browser.
     with error:
+        if gemini and error.code in (400, 401, 403, 404):
+            return "configuration"
         if error.code != 429:
             return "unavailable"
         try:
@@ -188,7 +243,12 @@ def api_failure(error):
 
 
 def augment(report):
-    key = os.getenv("OPENAI_API_KEY", "").strip()
+    google = (
+        os.getenv("GEMINI_API_KEY", "").strip()
+        or os.getenv("GOOGLE_API_KEY", "").strip()
+    )
+    key = google or os.getenv("OPENAI_API_KEY", "").strip()
+    provider = "Gemini" if google else "OpenAI" if key else "AI"
     status = "unconfigured"
     if key and report["audit"]["history"]:
         if not reserve():
@@ -196,24 +256,30 @@ def augment(report):
         else:
             try:
                 exhibits = evidence(report)
-                data = json.dumps(request_body(exhibits)).encode()
-                req = Request(
-                    "https://api.openai.com/v1/responses",
-                    data=data,
-                    headers={
-                        "Authorization": "Bearer " + key,
-                        "Content-Type": "application/json",
-                    },
-                )
+                if google:
+                    req = gemini_request(exhibits, key)
+                else:
+                    data = json.dumps(request_body(exhibits)).encode()
+                    req = Request(
+                        "https://api.openai.com/v1/responses",
+                        data=data,
+                        headers={
+                            "Authorization": "Bearer " + key,
+                            "Content-Type": "application/json",
+                        },
+                    )
                 with urlopen(req, timeout=38) as stream:
                     response = json.load(stream)
-                report["analyst"] = parse(response, exhibits)
+                report["analyst"] = (parse_gemini if google else parse)(
+                    response, exhibits
+                )
+                report["analyst"]["provider"] = provider
                 return report
             except HTTPError as e:
-                status = api_failure(e)
+                status = api_failure(e, bool(google))
             except (OSError, HTTPException):
                 status = "unavailable"
             except (ValueError, KeyError, TypeError, IndexError, AttributeError):
                 status = "invalid"
-    report["analyst"] = {"status": status}
+    report["analyst"] = {"status": status, "provider": provider}
     return report

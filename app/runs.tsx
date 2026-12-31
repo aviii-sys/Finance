@@ -10,6 +10,7 @@ export type Research = {
   analyst?: {
     status: string;
     model?: string;
+    provider?: string;
     paragraphs?: { title: string; body: string; citations: string[] }[];
   };
   symbol: string;

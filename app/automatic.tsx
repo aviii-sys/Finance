@@ -53,6 +53,7 @@ function saveHTML(r: Research) {
   );
 }
 function ReportBody({ r }: { r: Research }) {
+  const provider = r.analyst?.provider || "AI";
   const simulation = r.audit.simulation;
   const peak = simulation ? Math.max(...simulation.bins) : 0;
   return (
@@ -89,7 +90,9 @@ function ReportBody({ r }: { r: Research }) {
       {r.analyst?.paragraphs ? (
         <>
           <section>
-            <small>OPENAI · {r.analyst.model}</small>
+            <small>
+              {provider} · {r.analyst.model}
+            </small>
             <h2>Investment committee brief</h2>
             <p>
               AI interpretation of this snapshot. Follow the exhibit links to
@@ -118,14 +121,20 @@ function ReportBody({ r }: { r: Research }) {
           <strong>Quantitative report only</strong>
           <p>
             {r.analyst?.status === "unconfigured"
-              ? "OpenAI report generation is not configured."
-              : r.analyst?.status === "invalid"
-                ? "The OpenAI draft failed validation."
-                : r.analyst?.status === "quota"
-                  ? "OpenAI API quota is exhausted. The project owner needs to check billing and usage limits."
-                  : r.analyst?.status === "limited"
-                    ? "OpenAI generation is rate limited. Try again later."
-                    : "OpenAI analysis is unavailable. Refresh to retry."}{" "}
+              ? "AI report generation is not configured."
+              : r.analyst?.status === "configuration"
+                ? provider +
+                  " rejected the request. Check the server key and model access."
+                : r.analyst?.status === "invalid"
+                  ? "The " + provider + " draft failed validation."
+                  : r.analyst?.status === "quota"
+                    ? provider +
+                      " API quota is exhausted. The project owner needs to check billing and usage limits."
+                    : r.analyst?.status === "limited"
+                      ? provider +
+                        " request limit reached. Check quota or try again later."
+                      : provider +
+                        " analysis is unavailable. Refresh to retry."}{" "}
             The following analysis uses financial rules and statistical models.
           </p>
         </section>

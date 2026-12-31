@@ -25,7 +25,14 @@ def response(text, refs):
     )
 
 
-@patch.dict("os.environ", OPENAI_API_KEY="secret-test")
+@patch.dict(
+    "os.environ",
+    OPENAI_API_KEY="secret-test",
+    GOOGLE_API_KEY="",
+    GEMINI_API_KEY="",
+    GEMINI_MODEL="",
+)
+@patch("analyst.reserve", new=lambda: True)
 class AnalystTests(TestCase):
     def setUp(self):
         self.report = dict(
@@ -100,4 +107,52 @@ class AnalystTests(TestCase):
             call.side_effect = HTTPError(
                 "https://api.openai.com", 429, "", {}, io.BytesIO(body)
             )
-            self.assertEqual(augment(self.report)["analyst"], {"status": expected})
+            self.assertEqual(
+                augment(self.report)["analyst"],
+                {"status": expected, "provider": "OpenAI"},
+            )
+
+    @patch.dict("os.environ", GOOGLE_API_KEY="google-test")
+    @patch("analyst.urlopen")
+    def test_gemini(self, call):
+        note = {
+            k: dict(
+                body="Review reported revenue of {{sales}} alongside cash flow.",
+                citations=["E1"],
+            )
+            for k in HEADINGS
+        }
+        candidate = dict(
+            finishReason="STOP",
+            content=dict(
+                parts=[{"thought": True, "text": "discard"}, {"text": json.dumps(note)}]
+            ),
+        )
+        call.return_value = io.BytesIO(
+            json.dumps(
+                dict(modelVersion="gemini-test", candidates=[candidate])
+            ).encode()
+        )
+        result = augment(self.report)
+        req = call.call_args.args[0]
+        self.assertTrue(req.full_url.endswith("gemini-3.1-flash-lite:generateContent"))
+        self.assertEqual(req.get_header("X-goog-api-key"), "google-test")
+        self.assertNotIn("google-test", req.full_url + json.dumps(result))
+        body = json.loads(req.data)
+        self.assertIn("TotalRevenue", body["contents"][0]["parts"][0]["text"])
+        self.assertEqual(
+            body["generationConfig"]["responseJsonSchema"]["required"], list(HEADINGS)
+        )
+        self.assertEqual(result["analyst"]["provider"], "Gemini")
+        self.assertIn("300.00 million EUR", result["analyst"]["paragraphs"][0]["body"])
+
+    @patch.dict("os.environ", GEMINI_API_KEY="gemini-test")
+    @patch("analyst.urlopen")
+    def test_gemini_truncated(self, call):
+        call.return_value = io.BytesIO(
+            b'{"candidates":[{"finishReason":"MAX_TOKENS"}]}'
+        )
+        self.assertEqual(
+            augment(self.report)["analyst"], {"status": "invalid", "provider": "Gemini"}
+        )
+        call.assert_called_once()
