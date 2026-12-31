@@ -11,7 +11,12 @@ export type Research = {
     status: string;
     model?: string;
     provider?: string;
-    paragraphs?: { title: string; body: string; citations: string[] }[];
+    paragraphs?: {
+      title: string;
+      body: string;
+      metrics?: string[];
+      citations: string[];
+    }[];
   };
   symbol: string;
   name: string;

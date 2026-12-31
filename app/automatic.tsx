@@ -103,6 +103,9 @@ function ReportBody({ r }: { r: Research }) {
             <section key={p.title}>
               <h2>{p.title}</h2>
               <p>{p.body}</p>
+              {!!p.metrics?.length && (
+                <p className="model-note">{p.metrics.join("   /   ")}</p>
+              )}
               <div className="sources">
                 {p.citations.map((id) => (
                   <a key={id} href={"#" + id}>

@@ -30,7 +30,8 @@ value is withheld, explain why and give no target or relative valuation conclusi
 Use conditional catalysts and observable falsification tests. Never invent products, management
 views, guidance, events, consensus, dates, sources or causes. No advice or ratings. Flag material
 gaps. No boilerplate or markdown. Cite each paragraph with the exact exhibit IDs supporting it.
-For numerical facts use only the supplied tokens like {{quote}} verbatim, including their braces.
+"""
+NUMERIC_INSTRUCTIONS = """For numerical facts use only the supplied tokens like {{quote}} verbatim, including their braces.
 They expand with units. Use no literal digits in prose. Use the company name without digits or
 refer to the issuer. Cite Overview when using its tokens. Use numbers where they inform the thesis."""
 _lock = Lock()
@@ -123,19 +124,31 @@ def gemini_request(exhibits, key):
     model = os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
     if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+", model):
         raise ValueError()
+    schema = report_schema(exhibits)
+    for section in schema["properties"].values():
+        section["properties"]["body"] = {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 5,
+            "items": {
+                "type": "string",
+                "description": "One standalone analytical sentence without digits, figures, placeholders or exhibit IDs.",
+            },
+        }
+        section["properties"]["citations"]["minItems"] = 1
     body = {
         "systemInstruction": {
             "parts": [
                 {
                     "text": INSTRUCTIONS
-                    + " Only include exhibit IDs in citations, never in the paragraph body. Copy placeholder names exactly from Overview.tokens using double braces."
+                    + " The server separately displays the relevant figures below each paragraph. Write only qualitative interpretation. Each body is an array of independent complete sentences. Do not quote any numbers, digits, periods by date, placeholders or exhibit IDs in these sentences. Put evidence IDs only in citations."
                 }
             ]
         },
         "contents": [{"role": "user", "parts": [{"text": prompt(exhibits)}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
-            "responseJsonSchema": report_schema(exhibits),
+            "responseJsonSchema": schema,
             "maxOutputTokens": 4096,
         },
     }
@@ -152,7 +165,7 @@ def request_body(exhibits):
     return dict(
         model=os.getenv("OPENAI_MODEL") or "gpt-5.4-mini",
         store=False,
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS + NUMERIC_INSTRUCTIONS,
         input=prompt(exhibits),
         max_output_tokens=2400,
         text={
@@ -189,7 +202,37 @@ def parse_gemini(response, exhibits):
         for part in candidate["content"]["parts"]
         if not part.get("thought")
     )
-    return validate_note(text, response["modelVersion"], exhibits)
+    note = json.loads(text)
+    for section in note.values():
+        sentences = section["body"]
+        if not isinstance(sentences, list) or not 3 <= len(sentences) <= 5:
+            raise ValueError()
+        # Publish only complete sentences with no model-supplied figures.
+        clean = [
+            s.strip() for s in sentences if not re.search(r"\d|[{}<>]|https?://", s)
+        ]
+        if len(clean) < 2:
+            raise ValueError()
+        section["body"] = " ".join(clean)
+    result = validate_note(json.dumps(note), response["modelVersion"], exhibits)
+    tokens = exhibits["Overview"]["tokens"]
+    metrics = [
+        {"quote": "Quote", "value": "Weighted estimate", "gap": "Value vs. quote"},
+        {"sales": "FY revenue", "growth": "FY growth", "margin": "FY operating margin"},
+        {
+            "net": "FY net income",
+            "cfo": "FY operating cash flow",
+            "equity": "FY book equity",
+        },
+        {"wacc": "WACC", "ke": "Cost of equity", "impliedGrowth": "Implied growth"},
+        {"bear": "Bear case", "base": "Base case", "bull": "Bull case"},
+        {"debt": "FY debt", "fcf": "FY free cash flow"},
+    ]
+    for part, fields in zip(result["paragraphs"], metrics):
+        part["metrics"] = [
+            f"{label} · {tokens[k]}" for k, label in fields.items() if k in tokens
+        ]
+    return result
 
 
 def validate_note(text, model, exhibits):

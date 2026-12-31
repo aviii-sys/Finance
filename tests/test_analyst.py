@@ -117,7 +117,11 @@ class AnalystTests(TestCase):
     def test_gemini(self, call):
         note = {
             k: dict(
-                body="Review reported revenue of {{sales}} alongside cash flow.",
+                body=[
+                    "Review revenue alongside cash flow.",
+                    "Avoid extrapolating changes in working capital.",
+                    "An unsupported figure of 90.",
+                ],
                 citations=["E1"],
             )
             for k in HEADINGS
@@ -144,7 +148,11 @@ class AnalystTests(TestCase):
             body["generationConfig"]["responseJsonSchema"]["required"], list(HEADINGS)
         )
         self.assertEqual(result["analyst"]["provider"], "Gemini")
-        self.assertIn("300.00 million EUR", result["analyst"]["paragraphs"][0]["body"])
+        self.assertIn(
+            "FY revenue · 300.00 million EUR",
+            result["analyst"]["paragraphs"][1]["metrics"],
+        )
+        self.assertNotIn("90", result["analyst"]["paragraphs"][0]["body"])
 
     @patch.dict("os.environ", GEMINI_API_KEY="gemini-test")
     @patch("analyst.urlopen")
