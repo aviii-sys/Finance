@@ -1,0 +1,24 @@
+{
+  "name": "finance-research",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "next build --webpack",
+    "start": "next start",
+    "test": ".venv/bin/python -m unittest discover -s tests"
+  },
+  "dependencies": {
+    "lucide-react": "1.78.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "playwright": "1.66.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,53 @@
+# AI-Assisted Equity Research, Financial Statement Analysis & Intrinsic Stock Valuation
+
+A Next.js and Python research workspace for ABNB and BKNG.
+
+## Run
+
+Use Node 22 and Python 3.12. Run `npm ci`, `uv venv .venv --python 3.12`, `uv pip install -r requirements.txt`, then `npm run dev`. Open http://127.0.0.1:3000. The launcher also starts the Python API on loopback port 8765. For a local production build run `npm run build`, then run `.venv/bin/python api/valuation.py` and `npm start` in separate terminals.
+
+## Evidence
+
+The data in scripts/prepare.py comes from the Consolidated Statements of Operations in the two issuers' FY2023 and FY2025 Forms 10-K. Each source URL is embedded in the script and exported in the CSV. FY2021–22 use the earlier filing. FY2023–25 use the later filing. Run `python3 scripts/prepare.py` from the repository root after a reviewed update. Growth and margin percentages are calculated in Python. Amounts are in millions of USD.
+
+The dashboard contains selected annual income statement lines. The separate ABNB and BKNG quote feed polls every minute during visible sessions. Yahoo Finance regular-session quotes fall back to CNBC when unavailable or older than five minutes. The displayed trade can be delayed. Never interpret the poll time as the trade time. Using a quote freezes the price, trading date and provenance in that scenario. Update trailing sales, cash, claims and diluted shares for the price date before using it. The checklist and notes use browser local storage. Valuation inputs are supplied by the user and sent to the calculator only on confirmation. Confirmed runs are held in React memory per ticker until the tab is reloaded or closed. Export a report before leaving. The terminal value assumes perpetual growth with year-end discounting. Use only for nonfinancial companies. This is an academic tool.
+
+## Checks
+
+Run `npm test` for valuation unit tests. With the development server running and Playwright Chromium installed, run `node tests/browser.mjs` and `node tests/lab.mjs` for desktop and mobile checks. The browser test saves screenshots in the system temporary directory.
+
+## Quant research
+
+The Factor research view reports a retrospective developed-market factor allocation experiment. See [the executed research notebook](research/factor_study.ipynb) for the objective, equations, diagnostics, matched-risk control and limitations.
+
+Use Python 3.12 with `uv venv .venv --python 3.12` and `uv pip install -r research/requirements.txt`. Activate with `source .venv/bin/activate`. Then run
+
+```sh
+cd research
+python fetch.py
+python -m unittest test_study
+python study.py
+```
+
+Run factor_study.ipynb from the research directory using this same environment. Input ZIPs are retained locally under research/data and excluded from version control. The replication download includes code, report and derived data only. Dartmouth periodically updates the linked ZIPs. The manifest in app/study.json checks exact SHA-256 digests, so replicating with later files requires obtaining the original vintage. Check the input vintage before regenerating any conclusions. The UI narrative describes this specific run.
+
+The ledger reports monthly dates, last estimator month, gross excess, absolute exposure change, largest predicted contribution, six factor positions, six risk fractions, net excess, total return, compounded wealth and drawdown. Returns are decimal. The prefix erc denotes equal risk contribution and equal denotes equal factor weights.
+
+## AI filing review
+
+Run `python3 scripts/prepare.py` then `.venv/bin/python research/screen.py` from the project root to reproduce the offline Isolation Forest ranking. Ten firm-years are suitable for exploratory review only. The explanation of the FY2023 Airbnb tax item comes from Note 14 of its annual filing. No AI service keys or external inference are required.
+
+## Research workflow and limits
+
+1. In Valuation, set the ticker and enter dated user assumptions. Monte Carlo draws 10,000 independent triangular sets of four drivers with seed 42. Each draw holds the annual growth and margin constant for the full ten years. No rejection sampling is used. The complete bounds must obey the model domain. Percentiles use linear interpolation. Probability represents the fraction of simulated values strictly exceeding the input price. These are hypothetical distributions.
+2. Reverse DCF fixes one driver at a time. Bisection solves for revenue CAGR, and division by the linear margin coefficient solves for operating margin. Cash flows are year-end. A single price does not identify a unique growth and margin pair. Both ten-year tools default to FY2025 starting sales and assume a price at that base date. Align shares, prices, debt, FX and stock splits before interpreting the result.
+3. Forecast projects five years under user-entered Base, Bull and Bear cases. The simplified net balance sheet groups noncash operating current assets and operating liabilities into NWC. PP&E rolls forward with capex and depreciation. Taxes have no loss carryforward. Other balances stay fixed. Repayments cannot exceed opening debt. A negative cash balance signals missing financing. The FCFF DCF tab transfers five forecast cash flows and independently takes claims, cash, shares, WACC and growth.
+4. Forensics compares FY2025 with FY2024 and takes FY2023 assets for opening denominators. Piotroski uses continuing income and common issuance proceeds. Adjust for noncash issues if needed. Beneish uses eight indices, with noncurrent securities excluded from low-quality assets, and flags M above −1.78 per the research brief. Ratios with undefined denominators give N/A. Altman uses book equity for the nonmanufacturing Z-double-prime without the emerging-market intercept and market equity for the public manufacturing variant. No score is a calibrated probability.
+5. Documents accepts text PDFs and UTF-8 plain text. It ranks passages by TF-IDF similarity. For matrices with at least 12 rows and columns, truncated SVD adds a 25% latent semantic component with a lexical overlap gate. Numeric transcript guidance candidates are extracted with rules and require speaker and period verification. Text extraction is local when running on localhost. The Python server receives the selected file, processes it in memory and returns excerpts. Avoid untrusted files. There is no OCR or generative API. The server accepts up to 10 MB of file content locally. Hosted proxies can impose smaller limits.
+6. Report builds a per-company evidence summary, calculations, source links, missing sections and input appendix. Download standalone HTML or use print to PDF. Exports contain excerpts and user inputs. Report status tracks completed modules, not evidence quality. Editing a form does not replace a confirmed run until submitting it again. Browser refresh clears the report.
+
+### Methods references
+
+- [Piotroski score components, Appendix 1](https://efmaefm.org/0EFMAMEETINGS/EFMA%20ANNUAL%20MEETINGS/2019-Azores/papers/EFMA2019_0307_fullpaper.pdf#page=30)
+- [Beneish indices, ICMAI financial analysis material](https://www.icmai.in/upload/Students/Syllabus2022/Inter_Stdy_Mtrl/P11_Rev.pdf#page=189)
+- [Altman score variants, Datastream expressions](https://bigiavi.sba.unibo.it/en/catalogues-and-online-resources/workspace-datastream/datastream-expressions-and-functions/%40%40download/file/Datastream%20expressions%20and%20functions.pdf#page=19)

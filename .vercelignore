@@ -1,0 +1,8 @@
+.venv
+.env*
+.vercel
+.next
+node_modules
+research/data
+__pycache__
+*.tsbuildinfo

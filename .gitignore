@@ -3,3 +3,13 @@
 !.env.example
 node_modules/
 .DS_Store
+
+.next/
+out/
+*.tsbuildinfo
+__pycache__/
+next-env.d.ts
+
+.venv/
+research/data/
+.ipynb_checkpoints/

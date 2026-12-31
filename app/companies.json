@@ -1,0 +1,174 @@
+[
+  {
+    "name": "Airbnb",
+    "symbol": "ABNB",
+    "history": [
+      {
+        "year": 2021,
+        "values": [
+          5992,
+          429,
+          -352,
+          7.16,
+          -5.87
+        ],
+        "growth": [
+          null,
+          null,
+          null
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972024000006/abnb-20231231.htm"
+      },
+      {
+        "year": 2022,
+        "values": [
+          8399,
+          1802,
+          1893,
+          21.45,
+          22.54
+        ],
+        "growth": [
+          40.17,
+          320.05,
+          null
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972024000006/abnb-20231231.htm"
+      },
+      {
+        "year": 2023,
+        "values": [
+          9917,
+          1518,
+          4792,
+          15.31,
+          48.32
+        ],
+        "growth": [
+          18.07,
+          -15.76,
+          153.14
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972026000004/abnb-20251231.htm"
+      },
+      {
+        "year": 2024,
+        "values": [
+          11102,
+          2553,
+          2648,
+          23.0,
+          23.85
+        ],
+        "growth": [
+          11.95,
+          68.18,
+          -44.74
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972026000004/abnb-20251231.htm"
+      },
+      {
+        "year": 2025,
+        "values": [
+          12241,
+          2544,
+          2511,
+          20.78,
+          20.51
+        ],
+        "growth": [
+          10.26,
+          -0.35,
+          -5.17
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972026000004/abnb-20251231.htm"
+      }
+    ]
+  },
+  {
+    "name": "Booking Holdings",
+    "symbol": "BKNG",
+    "history": [
+      {
+        "year": 2021,
+        "values": [
+          10958,
+          2496,
+          1165,
+          22.78,
+          10.63
+        ],
+        "growth": [
+          null,
+          null,
+          null
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553124000014/bkng-20231231.htm"
+      },
+      {
+        "year": 2022,
+        "values": [
+          17090,
+          5102,
+          3058,
+          29.85,
+          17.89
+        ],
+        "growth": [
+          55.96,
+          104.41,
+          162.49
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553124000014/bkng-20231231.htm"
+      },
+      {
+        "year": 2023,
+        "values": [
+          21365,
+          5835,
+          4289,
+          27.31,
+          20.07
+        ],
+        "growth": [
+          25.01,
+          14.37,
+          40.26
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000009/bkng-20251231.htm"
+      },
+      {
+        "year": 2024,
+        "values": [
+          23739,
+          7555,
+          5882,
+          31.83,
+          24.78
+        ],
+        "growth": [
+          11.11,
+          29.48,
+          37.14
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000009/bkng-20251231.htm"
+      },
+      {
+        "year": 2025,
+        "values": [
+          26917,
+          8825,
+          5404,
+          32.79,
+          20.08
+        ],
+        "growth": [
+          13.39,
+          16.81,
+          -8.13
+        ],
+        "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000009/bkng-20251231.htm"
+      }
+    ]
+  }
+]

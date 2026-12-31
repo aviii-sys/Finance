@@ -1,0 +1,92 @@
+[
+  {
+    "ticker": "ABNB",
+    "year": 2023,
+    "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972026000004/abnb-20251231.htm",
+    "operating": 15.307048502571343,
+    "gap": 33.01401633558536,
+    "score": 0.6938536711392103,
+    "robust": 4.726874350278003
+  },
+  {
+    "ticker": "ABNB",
+    "year": 2021,
+    "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972024000006/abnb-20231231.htm",
+    "operating": 7.15954606141522,
+    "gap": -13.034045393858477,
+    "score": 0.6100987696549377,
+    "robust": -0.6935951791494291
+  },
+  {
+    "ticker": "BKNG",
+    "year": 2025,
+    "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000009/bkng-20251231.htm",
+    "operating": 32.78597169075306,
+    "gap": -12.709440130772375,
+    "score": 0.48408535881371195,
+    "robust": -0.6553848208505709
+  },
+  {
+    "ticker": "BKNG",
+    "year": 2024,
+    "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000009/bkng-20251231.htm",
+    "operating": 31.82526643919289,
+    "gap": -7.047474619823919,
+    "score": 0.4688013530929462,
+    "robust": 0.011103851551923371
+  },
+  {
+    "ticker": "BKNG",
+    "year": 2023,
+    "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000009/bkng-20251231.htm",
+    "operating": 27.31102270067868,
+    "gap": -7.236133863795928,
+    "score": 0.44177735849121386,
+    "robust": -0.011103851551923267
+  },
+  {
+    "ticker": "BKNG",
+    "year": 2022,
+    "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553124000014/bkng-20231231.htm",
+    "operating": 29.853715623171446,
+    "gap": -11.960210649502633,
+    "score": 0.43513932681754924,
+    "robust": -0.5671905424978172
+  },
+  {
+    "ticker": "ABNB",
+    "year": 2025,
+    "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972026000004/abnb-20251231.htm",
+    "operating": 20.782615799362798,
+    "gap": -0.26958581815211174,
+    "score": 0.43411672319998773,
+    "robust": 0.8089515424964858
+  },
+  {
+    "ticker": "ABNB",
+    "year": 2024,
+    "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972026000004/abnb-20251231.htm",
+    "operating": 22.99585660241398,
+    "gap": 0.8557016753738065,
+    "score": 0.43294472402422973,
+    "robust": 0.9414128522979979
+  },
+  {
+    "ticker": "BKNG",
+    "year": 2021,
+    "source": "https://www.sec.gov/Archives/edgar/data/1075531/000107553124000014/bkng-20231231.htm",
+    "operating": 22.77787917503194,
+    "gap": -12.146377076108779,
+    "score": 0.4287364328903424,
+    "robust": -0.5891048078310692
+  },
+  {
+    "ticker": "ABNB",
+    "year": 2022,
+    "source": "https://www.sec.gov/Archives/edgar/data/1559720/000155972024000006/abnb-20231231.htm",
+    "operating": 21.454935111322776,
+    "gap": 1.083462316942493,
+    "score": 0.4243791462794082,
+    "robust": 0.9682233101383221
+  }
+]
