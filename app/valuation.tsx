@@ -12,10 +12,12 @@ type Result = {
 };
 export default function Valuation({
   currency,
+  preset,
   flows,
   record,
 }: {
   currency: string;
+  preset?: Record<string, number | string>;
   flows?: number[];
   record: (d: Record<string, string>, r: Result) => void;
 }) {
@@ -37,6 +39,12 @@ export default function Valuation({
           own forecasts in {currency} millions. Values are hypothetical and do
           not change the reported financials.
         </p>
+        {preset && (
+          <p>
+            Prefilled from the automatic model, including the ordinary share
+            count proxy. Confirm share basis and cash flows.
+          </p>
+        )}
         <form
           onChange={(e) => {
             if ((e.target as Element).getAttribute("type") !== "checkbox")
@@ -92,7 +100,12 @@ export default function Valuation({
                 <label key={l}>
                   {l}
                   <input
-                    defaultValue={flows?.[i]}
+                    defaultValue={
+                      flows?.[i] ??
+                      preset?.[
+                        ["wacc", "terminal", "debt", "cash", "shares"][i - 5]
+                      ]
+                    }
                     type="number"
                     required
                     step="any"

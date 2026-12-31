@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { Search, ChevronDown, X } from "lucide-react";
+import { useAutomatic } from "./runs";
 import originals from "./companies.json";
 import staticRanks from "./screen.json";
 export type Listing = {
@@ -63,6 +64,7 @@ const Context = createContext<{
 }>(null!);
 export const useUniverse = () => useContext(Context);
 export function Universe({ children }: { children: React.ReactNode }) {
+  const { generate } = useAutomatic();
   const [items, set] = useState<Listing[]>(initial),
     [slot, choose] = useState(0),
     [data, store] = useState<Record<string, Firm>>({}),
@@ -147,6 +149,12 @@ export function Universe({ children }: { children: React.ReactNode }) {
     return () => controller.abort();
   }, [items, nonce]);
   function replace(n: number, item: Listing) {
+    generate(
+      item.symbol,
+      items[1 - n].symbol === item.symbol
+        ? items[n].symbol
+        : items[1 - n].symbol,
+    );
     if (items[1 - n].symbol === item.symbol) {
       choose(1 - n);
       return;
@@ -177,7 +185,7 @@ export function Universe({ children }: { children: React.ReactNode }) {
     </Context.Provider>
   );
 }
-export function StockPicker() {
+export function StockPicker({ onPicked }: { onPicked?: () => void }) {
   const { firms, replace, busy, reload } = useUniverse();
   const [target, open] = useState<number | null>(null),
     [q, query] = useState(""),
@@ -270,6 +278,7 @@ export function StockPicker() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && hits.length) {
                   replace(target, hits[0]);
+                  onPicked?.();
                   open(null);
                 }
               }}
@@ -290,6 +299,7 @@ export function StockPicker() {
               key={h.symbol}
               onClick={() => {
                 replace(target, h);
+                onPicked?.();
                 open(null);
               }}
             >

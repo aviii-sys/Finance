@@ -5,6 +5,7 @@ import { useUniverse, Firm } from "./universe";
 
 import { ImportQuote } from "./market";
 import Valuation from "./valuation";
+import { useAutomatic } from "./runs";
 
 type Inputs = Record<string, string>;
 type Hit = { page: number; text: string; similarity: number | null };
@@ -536,8 +537,30 @@ function Engine({ mode }: { mode: Mode }) {
     ar: "AccountsReceivable",
     ppe: "NetPPE",
     sga: "SellingGeneralAndAdministration",
+    net: "NetIncomeFromContinuingOperationNetMinorityInterest",
+    dep: "Depreciation",
+    securities: "AvailableForSaleSecurities",
   };
   const autofill: Inputs = {};
+  const { runs } = useAutomatic();
+  const { firms, slot } = useUniverse();
+  const snapshot = runs[company.symbol + "|" + firms[1 - slot].symbol]?.report;
+  const [auto] = useState(snapshot);
+  const model = auto?.audit.inputs;
+  if (model && auto && (mode === "monte" || mode === "reverse")) {
+    for (const [k, v] of Object.entries(model))
+      if (k !== "mode") autofill[k] = String(v);
+    autofill.basis =
+      "Automated scenario assumptions · " + auto.stamp + " · see AI report";
+    autofill.quoteSource =
+      "Yahoo Finance · " +
+      company.symbol +
+      " · " +
+      currency +
+      " · " +
+      auto.quote.timestamp;
+    autofill.date = auto.quote.timestamp!.slice(0, 10);
+  }
   for (const [prefix, row] of [
     ["now_", last],
     ["prev_", prev],
@@ -679,8 +702,12 @@ function Engine({ mode }: { mode: Mode }) {
         )}
         <Valuation
           currency={currency}
+          preset={model}
           key={linked}
-          flows={active?.result.rows.map((row) => row.FCFF)}
+          flows={
+            active?.result.rows.map((row) => row.FCFF) ??
+            auto?.audit.cases?.[1].fcff
+          }
           record={(d, r) => save(mode, { ...d, case: linked || "Manual" }, r)}
         />
       </>
@@ -689,6 +716,12 @@ function Engine({ mode }: { mode: Mode }) {
     <>
       <section>
         <h2>{modes[mode]}</h2>
+        {model && (mode === "monte" || mode === "reverse") && (
+          <p>
+            Automatic inputs use ordinary shares as a proxy. Saved manual
+            scenarios take precedence.
+          </p>
+        )}
         <form
           ref={formRef}
           onInput={(e) => {

@@ -22,10 +22,12 @@ import {
   PanelLeft,
   ShieldCheck,
 } from "lucide-react";
+import Automatic from "./automatic";
+import { ResearchProvider } from "./runs";
 import { MarketProvider, QuoteBar } from "./market";
 import { Universe, useUniverse, StockPicker, Period } from "./universe";
 import Review from "./review";
-import { BrainCircuit } from "lucide-react";
+import { BrainCircuit, Sparkles } from "lucide-react";
 import Quant from "./quant";
 import { FlaskConical } from "lucide-react";
 import Lab, { Provider } from "./lab";
@@ -51,6 +53,7 @@ const pages = [
   "Forensics",
   "Documents",
   "Report",
+  "AI report",
 ];
 const icons = [
   Columns2,
@@ -65,6 +68,7 @@ const icons = [
   ScanSearch,
   BookOpen,
   Files,
+  Sparkles,
 ];
 const steps = [
   "Research standards",
@@ -788,9 +792,11 @@ function Notes() {
 }
 export default function Home() {
   return (
-    <Universe>
-      <WorkspacePage />
-    </Universe>
+    <ResearchProvider>
+      <Universe>
+        <WorkspacePage />
+      </Universe>
+    </ResearchProvider>
   );
 }
 function WorkspacePage() {
@@ -827,12 +833,12 @@ function WorkspacePage() {
               </button>
             </div>
             <nav>
-              {[7, 0, 1, 8, 9, 2, 6, 3, 4, 10, 5, 11].map((i) => {
+              {[12, 7, 0, 1, 8, 9, 2, 6, 3, 4, 10, 5, 11].map((i) => {
                 const p = pages[i];
                 let Icon = icons[i];
                 return (
                   <div key={p}>
-                    {(i === 7 || i === 3 || i === 6) && (
+                    {(i === 12 || i === 3 || i === 6) && (
                       <div className="group">
                         {i === 6
                           ? "Quant lab"
@@ -913,11 +919,16 @@ function WorkspacePage() {
               </div>
               {page !== 6 && (
                 <>
-                  <StockPicker />
-                  <QuoteBar />
+                  <StockPicker
+                    onPicked={() => {
+                      if (page === 7) go(12);
+                    }}
+                  />
+                  <Automatic visible={page === 12} go={go} />
+                  {page !== 12 && <QuoteBar />}
                 </>
               )}
-              {page === 6 ? (
+              {page === 12 ? null : page === 6 ? (
                 <Quant />
               ) : page === 7 ? (
                 <Review key={pair} go={go} />
@@ -937,7 +948,7 @@ function WorkspacePage() {
               ) : (
                 <Notes key={pair} />
               )}
-              {page === 6 ? (
+              {page === 12 ? null : page === 6 ? (
                 <footer>
                   Academic simulation · Kenneth R. French Data Library · October
                   2026 vintage

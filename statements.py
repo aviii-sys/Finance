@@ -12,11 +12,16 @@ OperatingIncome EBIT EBITDA InterestExpense PretaxIncome TaxProvision NetIncome 
 CashAndCashEquivalents CurrentAssets AccountsReceivable Inventory NetPPE TotalAssets CurrentLiabilities
 LongTermDebt TotalDebt TotalLiabilitiesNetMinorityInterest RetainedEarnings StockholdersEquity
 OperatingCashFlow CapitalExpenditure DepreciationAndAmortization InvestingCashFlow FinancingCashFlow
-CashDividendsPaid RepurchaseOfCapitalStock FreeCashFlow ChangeInCash""".split()
+CashDividendsPaid RepurchaseOfCapitalStock FreeCashFlow ChangeInCash
+OrdinarySharesNumber NetIncomeCommonStockholders CommonStockEquity NetIncomeFromContinuingOperationNetMinorityInterest
+CommonStockIssuance AvailableForSaleSecurities Depreciation CurrentDebt MinorityInterest PreferredStockEquity
+InterestExpenseNonOperating ProvisionForLoanLeaseAndOtherLosses ReconciledDepreciation
+DepreciationAmortizationDepletion PurchaseOfPPE ChangeInWorkingCapital""".split()
 
 
 def normalize(symbol, data):
     records = {"annual": {}, "quarterly": {}}
+    segments = {}
     for series in data:
         meta = series.get("meta", {})
         if meta.get("symbol") != [symbol]:
@@ -45,6 +50,25 @@ def normalize(symbol, data):
                     "12M" if freq == "annual" else "3M",
                 ):
                     continue
+                if (
+                    freq == "annual"
+                    and key in ("OperatingRevenue", "TotalRevenue")
+                    and value > 0
+                ):
+                    parts = [
+                        dict(
+                            name=x["segmentName"],
+                            value=x["dataValue"] / 1e6,
+                            pct=100 * x["dataValue"] / value,
+                        )
+                        for x in point.get("businessSegmentData") or []
+                        if x.get("segmentName")
+                        and isinstance(x.get("dataValue"), (float, int))
+                    ]
+                    if len(parts) > 1:
+                        segments[(date, currency, key)] = sorted(
+                            parts, key=lambda p: -p["value"]
+                        )[:12]
                 row = records[freq].setdefault((date, currency), {})
                 row[key] = value if key == "DilutedEPS" else value / 1e6
     ranked = sorted(
@@ -90,6 +114,18 @@ def normalize(symbol, data):
                     date=date,
                     year=int(date[:4]),
                     fields=fields,
+                    segments=segments.get(
+                        (
+                            date,
+                            unit,
+                            "TotalRevenue"
+                            if "TotalRevenue" in fields
+                            else "OperatingRevenue",
+                        ),
+                        [],
+                    )
+                    if freq == "annual"
+                    else [],
                     values=values,
                     growth=[growth],
                     source="https://finance.yahoo.com/quote/"
