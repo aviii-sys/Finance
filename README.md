@@ -71,3 +71,7 @@ Run `python3 scripts/prepare.py` then `.venv/bin/python research/screen.py` from
 - [Piotroski score components, Appendix 1](https://efmaefm.org/0EFMAMEETINGS/EFMA%20ANNUAL%20MEETINGS/2019-Azores/papers/EFMA2019_0307_fullpaper.pdf#page=30)
 - [Beneish indices, ICMAI financial analysis material](https://www.icmai.in/upload/Students/Syllabus2022/Inter_Stdy_Mtrl/P11_Rev.pdf#page=189)
 - [Altman score variants, Datastream expressions](https://bigiavi.sba.unibo.it/en/catalogues-and-online-resources/workspace-datastream/datastream-expressions-and-functions/%40%40download/file/Datastream%20expressions%20and%20functions.pdf#page=19)
+
+## Global value study
+
+Open [the interactive research study](https://finance-beryl-pi.vercel.app/#value-study) or [read the working paper](public/value-study.pdf). See [replication notes and data dictionary](research/VALUE.md) for the forecast design, sample, source checksums and offline tests. The [standalone package](public/value-replication.zip) includes the ledger, estimates, scripts and paper.

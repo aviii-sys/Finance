@@ -1157,3 +1157,34 @@ blockquote small {
     font-size: 18px;
   }
 }
+.value-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 22px 0;
+  font-size: 13px;
+}
+.value-stats div {
+  flex: 1 1 125px;
+  background: #eff6f3;
+  padding: 16px;
+  border-radius: 10px;
+}
+.value-stats b {
+  display: block;
+  margin-top: 8px;
+  font-size: 21px;
+  color: #105647;
+  font-variant-numeric: tabular-nums;
+}
+.value-study select {
+  max-width: 100%;
+  padding: 9px;
+  border-radius: 8px;
+  background: white;
+  border: 1px solid #ccdad6;
+}
+.value-study .between {
+  flex-wrap: wrap;
+  gap: 10px;
+}

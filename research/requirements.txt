@@ -57,3 +57,4 @@ typing-extensions==4.16.0
 tzdata==2026.6
 wcwidth==0.9.7
 wrapt==2.5.2
+reportlab==5.2.0

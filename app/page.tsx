@@ -28,6 +28,7 @@ import { MarketProvider, QuoteBar } from "./market";
 import { Universe, useUniverse, StockPicker, Period } from "./universe";
 import Review from "./review";
 import { BrainCircuit, Sparkles } from "lucide-react";
+import ValueStudy from "./value-study";
 import Quant from "./quant";
 import { FlaskConical } from "lucide-react";
 import Lab, { Provider } from "./lab";
@@ -54,6 +55,7 @@ const pages = [
   "Documents",
   "Report",
   "AI report",
+  "Global value study",
 ];
 const icons = [
   Columns2,
@@ -69,6 +71,7 @@ const icons = [
   BookOpen,
   Files,
   Sparkles,
+  ChartSpline,
 ];
 const steps = [
   "Research standards",
@@ -803,7 +806,18 @@ function WorkspacePage() {
   const { firms, pair } = useUniverse();
   const [page, setPage] = useState(7),
     [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (window.location.hash === "#value-study") setPage(13);
+  }, []);
   function go(n: number) {
+    if (n === 13 || window.location.hash === "#value-study")
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname +
+          window.location.search +
+          (n === 13 ? "#value-study" : ""),
+      );
     setPage(n);
     setOpen(false);
     window.scrollTo(0, 0);
@@ -833,14 +847,14 @@ function WorkspacePage() {
               </button>
             </div>
             <nav>
-              {[12, 7, 0, 1, 8, 9, 2, 6, 3, 4, 10, 5, 11].map((i) => {
+              {[12, 7, 0, 1, 8, 9, 2, 13, 6, 3, 4, 10, 5, 11].map((i) => {
                 const p = pages[i];
                 let Icon = icons[i];
                 return (
                   <div key={p}>
-                    {(i === 12 || i === 3 || i === 6) && (
+                    {(i === 12 || i === 3 || i === 13) && (
                       <div className="group">
-                        {i === 6
+                        {i === 13
                           ? "Quant lab"
                           : i === 3
                             ? "Research"
@@ -880,10 +894,16 @@ function WorkspacePage() {
                 <PanelLeft /> <span>Workspace</span>
                 <ChevronRight />{" "}
                 <strong>
-                  {page === 6 ? "Quant lab" : pair.replace(",", " / ")}
+                  {page === 6 || page === 13
+                    ? "Quant lab"
+                    : pair.replace(",", " / ")}
                 </strong>
               </div>
-              {page === 6 ? (
+              {page === 13 ? (
+                <a className="btn primary" href="/value-study.pdf">
+                  <Download /> Paper
+                </a>
+              ) : page === 6 ? (
                 <a className="btn primary" href="/factor-ledger.csv" download>
                   <Download />
                   Monthly ledger
@@ -901,23 +921,25 @@ function WorkspacePage() {
                       : pages[page]}
                   </h1>
                   <div className="subtitle">
-                    {page === 6
-                      ? "Developed markets · 6 factors · Jan 2006 – Dec 2025"
-                      : firms
-                          .map(
-                            (f) =>
-                              f.symbol + " · " + (f.currency || f.exchange),
-                          )
-                          .join(" / ")}
+                    {page === 13
+                      ? "International portfolios · Jan 2010 – Dec 2025"
+                      : page === 6
+                        ? "Developed markets · 6 factors · Jan 2006 – Dec 2025"
+                        : firms
+                            .map(
+                              (f) =>
+                                f.symbol + " · " + (f.currency || f.exchange),
+                            )
+                            .join(" / ")}
                   </div>
                 </div>
-                {page !== 6 && (
+                {page !== 6 && page !== 13 && (
                   <button className="verified" onClick={() => go(4)}>
                     <ShieldCheck /> Sources
                   </button>
                 )}
               </div>
-              {page !== 6 && (
+              {page !== 6 && page !== 13 && (
                 <>
                   <StockPicker
                     onPicked={() => {
@@ -928,7 +950,9 @@ function WorkspacePage() {
                   {page !== 12 && <QuoteBar />}
                 </>
               )}
-              {page === 12 ? null : page === 6 ? (
+              {page === 13 ? (
+                <ValueStudy />
+              ) : page === 12 ? null : page === 6 ? (
                 <Quant />
               ) : page === 7 ? (
                 <Review key={pair} go={go} />
@@ -948,7 +972,7 @@ function WorkspacePage() {
               ) : (
                 <Notes key={pair} />
               )}
-              {page === 12 ? null : page === 6 ? (
+              {page === 12 || page === 13 ? null : page === 6 ? (
                 <footer>
                   Academic simulation · Kenneth R. French Data Library · October
                   2026 vintage
